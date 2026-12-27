@@ -1,4 +1,4 @@
-FROM dunglas/frankenphp
+FROM dunglas/frankenphp:1-php8.4
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY backend/ /app
 COPY .env /app/.env
 
-RUN composer install --optimize-autoloader
+RUN composer install --optimize-autoloader --no-interaction --prefer-dist
 
 RUN chmod -R 775 /app/storage /app/bootstrap/cache
 

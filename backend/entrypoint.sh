@@ -9,7 +9,6 @@ if [ -z "$APP_KEY" ]; then
 fi
 
 php artisan migrate:fresh --seed --force
-php artisan db:seed --force
 php artisan storage:link --relative || true
 php artisan optimize:clear
 php artisan optimize

@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   frontend:
     build:
@@ -8,6 +6,7 @@ services:
       args:
         - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
     container_name: ${PROJECT_NAME}-frontend
+    restart: unless-stopped
     env_file:
       - .env
     ports:
@@ -24,6 +23,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: ${PROJECT_NAME}-backend
+    restart: unless-stopped
     env_file:
       - .env
     working_dir: /app
@@ -34,7 +34,8 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
     labels:
       - traefik.enable=true
       - traefik.http.routers.backend-app.rule=Host(`${BACKEND_DOMAIN}`)
@@ -46,11 +47,18 @@ services:
   mysql:
     image: mysql:8
     container_name: ${PROJECT_NAME}-mysql
+    restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE}
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
     volumes:
       - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
 
 volumes:
   mysql_data:
