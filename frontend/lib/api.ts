@@ -1,8 +1,30 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+function getApiUrl(): string {
+  if (typeof window !== 'undefined') {
+    return '/backend-api';
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api';
+}
 
 export interface ApiResponse<T = unknown> {
   data?: T
   error?: string
+}
+
+export interface MetricItem {
+  label: string;
+  value: string;
+  unit?: string;
+  detail?: string;
+  verified?: boolean;
+}
+
+export interface WalkthroughStep {
+  title: string;
+  caption: string;
+  image: string;
+  cursorX: number;
+  cursorY: number;
+  durationMs?: number;
 }
 
 export interface BlogData {
@@ -38,29 +60,46 @@ export interface TagData {
 
 export interface ExperienceData {
   id: number;
+  slug?: string | null;
   title: string;
   company: string;
+  location?: string | null;
+  employment_type?: string | null;
   start: string;
   end: string | null;
   description: string | null;
   highlight: string | null;
+  impact_bullets?: string[] | null;
+  metrics?: MetricItem[] | null;
   tech: string[] | null;
   sort_order: number;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface ProjectData {
   id: number;
+  slug?: string | null;
   title: string;
+  tagline?: string | null;
   category: string | null;
+  pillar?: 'product' | 'enterprise' | 'iot' | 'research' | string | null;
   description: string | null;
+  architecture_summary?: string | null;
   link: string | null;
+  live_url?: string | null;
+  repo_url?: string | null;
+  video_url?: string | null;
+  poster_url?: string | null;
+  is_live?: boolean;
   tech: string[] | null;
+  screenshots?: string[] | null;
+  walkthrough_steps?: WalkthroughStep[] | null;
+  metrics?: MetricItem[] | null;
   featured: boolean;
   sort_order: number;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface EducationData {
@@ -72,19 +111,30 @@ export interface EducationData {
   thesis: string | null;
   details: string | null;
   sort_order: number;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface PublicationData {
   id: number;
+  slug?: string | null;
   title: string;
+  category?: 'paper' | 'oss_pr' | 'benchmark' | 'thesis' | 'certification' | string | null;
+  status?: string | null;
   authors: string | null;
   publication: string | null;
   link: string | null;
+  metrics?: MetricItem[] | null;
   sort_order: number;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PortfolioOverviewData {
+  projects: ProjectData[];
+  experiences: ExperienceData[];
+  educations: EducationData[];
+  publications: PublicationData[];
 }
 
 async function fetchApi<T>(
@@ -92,7 +142,6 @@ async function fetchApi<T>(
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
   try {
-    // Get auth token from localStorage
     const token = typeof window !== 'undefined'
       ? localStorage.getItem('auth_token')
       : null
@@ -104,7 +153,7 @@ async function fetchApi<T>(
       ...(options.headers as Record<string, string> || {}),
     }
 
-    const res = await fetch(`${API_URL}${endpoint}`, {
+    const res = await fetch(`${getApiUrl()}${endpoint}`, {
       ...options,
       headers,
     })
@@ -200,6 +249,10 @@ export const tagApi = {
 }
 
 export const portfolioApi = {
+  async overview() {
+    return fetchApi<PortfolioOverviewData>('/portfolio/overview');
+  },
+
   async experiences() {
     return fetchApi<{ experiences: ExperienceData[] }>('/portfolio/experiences');
   },
@@ -208,32 +261,14 @@ export const portfolioApi = {
     return fetchApi<{ experience: ExperienceData }>(`/portfolio/experiences/${id}`);
   },
 
-  async storeExperience(data: {
-    title: string;
-    company: string;
-    start: string;
-    end?: string;
-    description?: string;
-    highlight?: string;
-    tech?: string[];
-    sort_order?: number;
-  }) {
+  async storeExperience(data: Partial<ExperienceData> & { title: string; company: string; start: string }) {
     return fetchApi<{ experience: ExperienceData }>('/portfolio/experiences', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
 
-  async updateExperience(id: number, data: Partial<{
-    title: string;
-    company: string;
-    start: string;
-    end?: string;
-    description?: string;
-    highlight?: string;
-    tech?: string[];
-    sort_order?: number;
-  }>) {
+  async updateExperience(id: number, data: Partial<ExperienceData>) {
     return fetchApi<{ experience: ExperienceData }>(`/portfolio/experiences/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
@@ -254,30 +289,14 @@ export const portfolioApi = {
     return fetchApi<{ project: ProjectData }>(`/portfolio/projects/${id}`);
   },
 
-  async storeProject(data: {
-    title: string;
-    category?: string;
-    description?: string;
-    link?: string;
-    tech?: string[];
-    featured?: boolean;
-    sort_order?: number;
-  }) {
+  async storeProject(data: Partial<ProjectData> & { title: string }) {
     return fetchApi<{ project: ProjectData }>('/portfolio/projects', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
 
-  async updateProject(id: number, data: Partial<{
-    title: string;
-    category?: string;
-    description?: string;
-    link?: string;
-    tech?: string[];
-    featured?: boolean;
-    sort_order?: number;
-  }>) {
+  async updateProject(id: number, data: Partial<ProjectData>) {
     return fetchApi<{ project: ProjectData }>(`/portfolio/projects/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
@@ -298,30 +317,14 @@ export const portfolioApi = {
     return fetchApi<{ education: EducationData }>(`/portfolio/educations/${id}`);
   },
 
-  async storeEducation(data: {
-    title: string;
-    institution: string;
-    start?: string;
-    end?: string;
-    thesis?: string;
-    details?: string;
-    sort_order?: number;
-  }) {
+  async storeEducation(data: Partial<EducationData> & { title: string; institution: string }) {
     return fetchApi<{ education: EducationData }>('/portfolio/educations', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
 
-  async updateEducation(id: number, data: Partial<{
-    title: string;
-    institution: string;
-    start?: string;
-    end?: string;
-    thesis?: string;
-    details?: string;
-    sort_order?: number;
-  }>) {
+  async updateEducation(id: number, data: Partial<EducationData>) {
     return fetchApi<{ education: EducationData }>(`/portfolio/educations/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
@@ -342,26 +345,14 @@ export const portfolioApi = {
     return fetchApi<{ publication: PublicationData }>(`/portfolio/publications/${id}`);
   },
 
-  async storePublication(data: {
-    title: string;
-    authors?: string;
-    publication?: string;
-    link?: string;
-    sort_order?: number;
-  }) {
+  async storePublication(data: Partial<PublicationData> & { title: string }) {
     return fetchApi<{ publication: PublicationData }>('/portfolio/publications', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
 
-  async updatePublication(id: number, data: Partial<{
-    title: string;
-    authors?: string;
-    publication?: string;
-    link?: string;
-    sort_order?: number;
-  }>) {
+  async updatePublication(id: number, data: Partial<PublicationData>) {
     return fetchApi<{ publication: PublicationData }>(`/portfolio/publications/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),

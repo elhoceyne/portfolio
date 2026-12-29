@@ -1,4 +1,9 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+function getApiUrl(): string {
+  if (typeof window !== 'undefined') {
+    return '/backend-api';
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api';
+}
 
 export interface User {
   id: number;
@@ -13,7 +18,7 @@ export interface AuthResponse {
 }
 
 export async function sendCode(email: string): Promise<AuthResponse> {
-  const res = await fetch(`${API_URL}/auth/send-code`, {
+  const res = await fetch(`${getApiUrl()}/auth/send-code`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
@@ -28,7 +33,7 @@ export async function sendCode(email: string): Promise<AuthResponse> {
 }
 
 export async function verifyCode(email: string, code: string): Promise<AuthResponse> {
-  const res = await fetch(`${API_URL}/auth/verify-code`, {
+  const res = await fetch(`${getApiUrl()}/auth/verify-code`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, code }),
@@ -43,7 +48,7 @@ export async function verifyCode(email: string, code: string): Promise<AuthRespo
 }
 
 export async function getUser(token: string): Promise<{ user: User }> {
-  const res = await fetch(`${API_URL}/user`, {
+  const res = await fetch(`${getApiUrl()}/user`, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
@@ -58,7 +63,7 @@ export async function getUser(token: string): Promise<{ user: User }> {
 }
 
 export async function logout(token: string): Promise<void> {
-  await fetch(`${API_URL}/auth/logout`, {
+  await fetch(`${getApiUrl()}/auth/logout`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
