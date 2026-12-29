@@ -20,7 +20,7 @@ import {
 import type { PortfolioStressReport } from '@/components/portfolio/benchmark-observatory'
 import type { EditionId } from '@/components/portfolio/shared/types'
 
-const SCALING_VU_TIERS = [1, 10, 25, 50, 100] as const
+const SCALING_VU_TIERS = [1, 10, 25, 50] as const
 
 interface BenchmarksSheetProps {
   open: boolean
@@ -43,7 +43,7 @@ export function BenchmarksSheet({
   colorScheme,
   edition = 'solenne-glacier',
 }: BenchmarksSheetProps) {
-  const [selectedVuTier, setSelectedVuTier] = useState<number>(100)
+  const [selectedVuTier, setSelectedVuTier] = useState<number>(50)
   const healthyCount = liveApps.filter((a) => a.ok).length
 
   const enrichedApps = useMemo(
@@ -61,22 +61,30 @@ export function BenchmarksSheet({
       (min, { app }) => (app.warmMedianMs > 0 ? Math.min(min, app.warmMedianMs) : min),
       Infinity,
     )
-    const activeUsers = activeApps.reduce((sum, { scaling }) => sum + scaling.activeUsersCapacity, 0)
-    const totalUsers = activeApps.reduce((sum, { scaling }) => sum + scaling.totalUsersCapacity, 0)
+    const maxVus = activeApps.reduce(
+      (max, { scaling }) => Math.max(max, scaling.verifiedConcurrentVus),
+      1,
+    )
+    const peakCombinedRps = Number(
+      activeApps.reduce((sum, { scaling }) => sum + scaling.peakRps, 0).toFixed(1),
+    )
     const verifiedRequests = activeApps.reduce(
       (sum, { scaling }) => sum + scaling.verifiedRequestsExecuted,
       0,
     )
-    const dailyRequests = activeApps.reduce(
-      (sum, { scaling }) => sum + scaling.dailyRequestsCapacity,
+    const okRequests = activeApps.reduce(
+      (sum, { scaling }) => sum + scaling.okRequestsExecuted,
       0,
     )
+    const passRatePercent =
+      verifiedRequests > 0 ? Number(((okRequests / verifiedRequests) * 100).toFixed(1)) : 100
     return {
       fastestP50: Number.isFinite(fastestP50) ? Math.round(fastestP50) : 75,
-      activeUsers,
-      totalUsers,
+      maxVus,
+      peakCombinedRps,
       verifiedRequests,
-      dailyRequests,
+      okRequests,
+      passRatePercent,
     }
   }, [enrichedApps])
 
@@ -322,7 +330,7 @@ export function BenchmarksSheet({
           </div>
           <div className={kpiCardClass}>
             <div className="text-[11px] text-muted-foreground">
-              {isTable ? 'B1 · Active Users' : 'Active Users'}
+              {isTable ? 'B1 · Max VUs' : 'Max Concurrent'}
             </div>
             <div
               className={cn(
@@ -336,32 +344,32 @@ export function BenchmarksSheet({
                       : 'text-emerald-700 dark:text-emerald-400',
               )}
             >
-              {formatCompactCount(fleetTotals.activeUsers)}
+              {fleetTotals.maxVus} VUs
             </div>
             <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-              concurrent cap
+              real GET ramp
             </div>
           </div>
           <div className={kpiCardClass}>
             <div className="text-[11px] text-muted-foreground">
-              {isTable ? 'C1 · Total Users' : 'Total Users'}
+              {isTable ? 'C1 · Combined RPS' : 'Combined RPS'}
             </div>
             <div className="mt-1 font-mono text-base font-semibold text-foreground">
-              {formatCompactCount(fleetTotals.totalUsers)}
+              {fleetTotals.peakCombinedRps}/s
             </div>
             <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-              verified / day
+              measured live
             </div>
           </div>
           <div className={kpiCardClass}>
             <div className="text-[11px] text-muted-foreground">
-              {isTable ? 'D1 · Total Reqs' : 'Total Requests'}
+              {isTable ? 'D1 · Verified GETs' : 'Verified GETs'}
             </div>
             <div className="mt-1 font-mono text-base font-semibold text-foreground">
-              {formatCompactCount(fleetTotals.dailyRequests)}/d
+              {fleetTotals.okRequests.toLocaleString('en-US')}/{fleetTotals.verifiedRequests.toLocaleString('en-US')}
             </div>
             <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-              {fleetTotals.verifiedRequests.toLocaleString('en-US')} probes run
+              {fleetTotals.passRatePercent}% HTTP 200
             </div>
           </div>
         </div>
@@ -443,7 +451,7 @@ export function BenchmarksSheet({
                   <span>Active Users Concurrency Tier</span>
                 </div>
                 <span className="font-mono text-[10px] text-muted-foreground">
-                  5-tier live HTTP/2 ramp (MySQL verified)
+                  4-tier live GET ramp (MySQL verified)
                 </span>
               </div>
               <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Select concurrent active users tier">
@@ -503,18 +511,23 @@ export function BenchmarksSheet({
                 return (
                   <div key={app.slug} className="space-y-2 px-3.5 py-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <a
-                        href={app.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cn(
-                          'inline-flex items-center gap-1 font-semibold hover:underline',
-                          isPlain ? 'text-[#0055CC] underline underline-offset-2' : 'text-foreground',
-                        )}
-                      >
-                        <span>{app.name}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      </a>
+                      <div className="min-w-0">
+                        <a
+                          href={app.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cn(
+                            'inline-flex items-center gap-1 font-semibold hover:underline',
+                            isPlain ? 'text-[#0055CC] underline underline-offset-2' : 'text-foreground',
+                          )}
+                        >
+                          <span>{app.name}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        </a>
+                        <div className="truncate font-mono text-[10px] text-muted-foreground" title={scaling.probeUrl}>
+                          {scaling.useCase}
+                        </div>
+                      </div>
                       <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                         <span
                           className={cn(
@@ -538,31 +551,24 @@ export function BenchmarksSheet({
                       </div>
                     </div>
 
-                    {/* 3 Verified Scaling Readouts: Active Users · Total Users · Total Requests */}
+                    {/* 3 Strictly Measured Readouts: Verified VUs · Peak RPS · Verified GET Reqs */}
                     <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
                       <div className="rounded border border-border/70 bg-background/50 px-2 py-1">
-                        <div className="text-[10px] text-muted-foreground">Active Users</div>
+                        <div className="text-[10px] text-muted-foreground">Verified VUs</div>
                         <div className="font-semibold text-foreground">
-                          {formatCompactCount(scaling.activeUsersCapacity)}
-                          <span className="ml-1 text-[10px] font-normal text-muted-foreground">
-                            ({scaling.verifiedConcurrentVus} VUs)
-                          </span>
+                          {scaling.verifiedConcurrentVus} active VUs
                         </div>
                       </div>
                       <div className="rounded border border-border/70 bg-background/50 px-2 py-1">
-                        <div className="text-[10px] text-muted-foreground">Total Users</div>
+                        <div className="text-[10px] text-muted-foreground">Peak RPS</div>
                         <div className="font-semibold text-foreground">
-                          {formatCompactCount(scaling.totalUsersCapacity)}
-                          <span className="ml-1 text-[10px] font-normal text-muted-foreground">/day</span>
+                          {scaling.peakRps} req/s
                         </div>
                       </div>
                       <div className="rounded border border-border/70 bg-background/50 px-2 py-1">
-                        <div className="text-[10px] text-muted-foreground">Total Requests</div>
+                        <div className="text-[10px] text-muted-foreground">Verified GETs</div>
                         <div className="font-semibold text-foreground">
-                          {formatCompactCount(scaling.dailyRequestsCapacity)}/d
-                          <span className="ml-1 text-[10px] font-normal text-muted-foreground">
-                            ({scaling.verifiedRequestsExecuted} run)
-                          </span>
+                          {scaling.okRequestsExecuted}/{scaling.verifiedRequestsExecuted} ({scaling.passRatePercent}%)
                         </div>
                       </div>
                     </div>
@@ -640,7 +646,7 @@ export function BenchmarksSheet({
                       <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                     </a>
                     <div className="font-mono text-[11px] text-muted-foreground">
-                      {app.containers}c · {formatCompactCount(scaling.activeUsersCapacity)} active · {formatCompactCount(scaling.totalUsersCapacity)} users/d · {scaling.verifiedRequestsExecuted} reqs
+                      {scaling.useCase} · {scaling.verifiedConcurrentVus} VUs · {scaling.okRequestsExecuted}/{scaling.verifiedRequestsExecuted} OK
                     </div>
                   </div>
                   <div className={cn('text-right font-mono', isTable && 'px-3 py-2')}>

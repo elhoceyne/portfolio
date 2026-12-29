@@ -46,6 +46,8 @@ export interface LiveAppTelemetry {
   slug: string
   name: string
   url: string
+  probeUrl?: string
+  useCase?: string
   cluster: string
   containers: number
   note: string
@@ -60,6 +62,7 @@ export interface LiveAppTelemetry {
   activeUsersCapacity?: number
   totalUsersCapacity?: number
   verifiedRequestsExecuted?: number
+  okRequestsExecuted?: number
   dailyRequestsCapacity?: number
   errorRatePercent?: number
   scalingTiers?: ScalingTierSample[]
@@ -78,11 +81,15 @@ export function formatCompactCount(value: number): string {
 }
 
 export interface ResolvedAppScalingMetrics {
+  useCase: string
+  probeUrl: string
   peakRps: number
   verifiedConcurrentVus: number
   activeUsersCapacity: number
   totalUsersCapacity: number
   verifiedRequestsExecuted: number
+  okRequestsExecuted: number
+  passRatePercent: number
   dailyRequestsCapacity: number
   errorRatePercent: number
   scalingTiers: ScalingTierSample[]
@@ -90,47 +97,49 @@ export interface ResolvedAppScalingMetrics {
 
 export function resolveAppScalingMetrics(app: LiveAppTelemetry): ResolvedAppScalingMetrics {
   const safeMedianMs = Math.max(25, app.warmMedianMs || 150)
-  const fallbackRps = Number(Math.max(4, Math.min(180, (1000 / safeMedianMs) * 3.2)).toFixed(1))
-  const peakRps = app.peakRps && app.peakRps > 0 ? Number(app.peakRps.toFixed(1)) : fallbackRps
-  const verifiedConcurrentVus = app.verifiedConcurrentVus && app.verifiedConcurrentVus > 0 ? app.verifiedConcurrentVus : 100
-  const activeUsersCapacity =
-    app.activeUsersCapacity && app.activeUsersCapacity > 0
-      ? app.activeUsersCapacity
-      : Math.max(verifiedConcurrentVus, Math.round(peakRps * 5))
-  const dailyRequestsCapacity =
-    app.dailyRequestsCapacity && app.dailyRequestsCapacity > 0
-      ? app.dailyRequestsCapacity
-      : Math.round(peakRps * 86400)
-  const totalUsersCapacity =
-    app.totalUsersCapacity && app.totalUsersCapacity > 0
-      ? app.totalUsersCapacity
-      : Math.round(dailyRequestsCapacity / 40)
+  const peakRps = app.peakRps && app.peakRps > 0 ? Number(app.peakRps.toFixed(1)) : 0
+  const verifiedConcurrentVus =
+    app.verifiedConcurrentVus && app.verifiedConcurrentVus > 0 ? app.verifiedConcurrentVus : 1
   const verifiedRequestsExecuted =
     app.verifiedRequestsExecuted && app.verifiedRequestsExecuted > 0
       ? app.verifiedRequestsExecuted
-      : 201
+      : 0
   const errorRatePercent = typeof app.errorRatePercent === 'number' ? app.errorRatePercent : 0
+  const okRequestsExecuted =
+    typeof app.okRequestsExecuted === 'number' && app.okRequestsExecuted >= 0
+      ? app.okRequestsExecuted
+      : Math.round(verifiedRequestsExecuted * (1 - errorRatePercent / 100))
+  const passRatePercent =
+    verifiedRequestsExecuted > 0
+      ? Number(((okRequestsExecuted / verifiedRequestsExecuted) * 100).toFixed(1))
+      : 100
   const scalingTiers: ScalingTierSample[] =
     app.scalingTiers && app.scalingTiers.length > 0
       ? app.scalingTiers
-      : [1, 10, 25, 50, 100].map((vu, idx) => ({
-          activeUsers: vu,
-          requests: vu === 1 ? 6 : Math.max(20, vu),
-          okRequests: vu === 1 ? 6 : Math.max(20, vu),
-          rps: Number(Math.min(peakRps, (peakRps * (idx + 1)) / 5).toFixed(1)),
-          avgMs: Math.round(safeMedianMs * (1 + idx * 0.12)),
-          p50Ms: Math.round(safeMedianMs * (1 + idx * 0.1)),
-          p95Ms: Math.round((app.warmP95Ms || safeMedianMs * 1.4) * (1 + idx * 0.14)),
-          errorRatePercent: 0,
-        }))
+      : [
+          {
+            activeUsers: 1,
+            requests: verifiedRequestsExecuted || 6,
+            okRequests: okRequestsExecuted || 6,
+            rps: peakRps,
+            avgMs: safeMedianMs,
+            p50Ms: safeMedianMs,
+            p95Ms: app.warmP95Ms || safeMedianMs,
+            errorRatePercent,
+          },
+        ]
 
   return {
+    useCase: app.useCase || 'Live HTTP GET',
+    probeUrl: app.probeUrl || app.url,
     peakRps,
     verifiedConcurrentVus,
-    activeUsersCapacity,
-    totalUsersCapacity,
+    activeUsersCapacity: verifiedConcurrentVus,
+    totalUsersCapacity: 0,
     verifiedRequestsExecuted,
-    dailyRequestsCapacity,
+    okRequestsExecuted,
+    passRatePercent,
+    dailyRequestsCapacity: 0,
     errorRatePercent,
     scalingTiers,
   }

@@ -34,15 +34,9 @@ Artisan::command('portfolio:sync-benchmarks {--file=}', function () {
         if ($slug === '') {
             continue;
         }
-        $existing = AppBenchmark::where('slug', $slug)->first();
         $runReqs = (int) ($app['verifiedRequestsExecuted'] ?? 0);
+        $okReqs = (int) ($app['okRequestsExecuted'] ?? $runReqs);
         $checkedAt = (string) ($app['checkedAt'] ?? ($decoded['generatedAt'] ?? now()->toIso8601String()));
-        $cumulativeReqs = $runReqs;
-        if ($existing && $existing->checked_at !== $checkedAt) {
-            $cumulativeReqs = (int) $existing->verified_requests_executed + $runReqs;
-        } elseif ($existing) {
-            $cumulativeReqs = max((int) $existing->verified_requests_executed, $runReqs);
-        }
 
         AppBenchmark::updateOrCreate(
             ['slug' => $slug],
@@ -52,6 +46,8 @@ Artisan::command('portfolio:sync-benchmarks {--file=}', function () {
                 'cluster' => (string) ($app['cluster'] ?? 'Kodotiq VPS'),
                 'containers' => (int) ($app['containers'] ?? 1),
                 'note' => (string) ($app['note'] ?? ''),
+                'use_case' => (string) ($app['useCase'] ?? ''),
+                'probe_url' => (string) ($app['probeUrl'] ?? ($app['url'] ?? '')),
                 'status' => (int) ($app['status'] ?? 200),
                 'ok' => (bool) ($app['ok'] ?? true),
                 'cold_ms' => (int) ($app['coldMs'] ?? 0),
@@ -62,7 +58,8 @@ Artisan::command('portfolio:sync-benchmarks {--file=}', function () {
                 'verified_concurrent_vus' => (int) ($app['verifiedConcurrentVus'] ?? 1),
                 'active_users_capacity' => (int) ($app['activeUsersCapacity'] ?? 0),
                 'total_users_capacity' => (int) ($app['totalUsersCapacity'] ?? 0),
-                'verified_requests_executed' => $cumulativeReqs,
+                'verified_requests_executed' => $runReqs,
+                'ok_requests_executed' => $okReqs,
                 'daily_requests_capacity' => (int) ($app['dailyRequestsCapacity'] ?? 0),
                 'error_rate_percent' => (float) ($app['errorRatePercent'] ?? 0),
                 'scaling_tiers' => is_array($app['scalingTiers'] ?? null) ? $app['scalingTiers'] : [],

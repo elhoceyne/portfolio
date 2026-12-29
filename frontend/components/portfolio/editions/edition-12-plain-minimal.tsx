@@ -317,12 +317,14 @@ export function Edition12PlainMinimal({
         slug: a.slug,
         name: a.name.replace(/ \(.+\)/, ''),
         url: a.url,
+        useCase: scaling.useCase,
+        probeUrl: scaling.probeUrl,
         warmMedianMs: Math.round(a.warmMedianMs),
         peakRps: scaling.peakRps,
-        activeUsersCapacity: scaling.activeUsersCapacity,
-        totalUsersCapacity: scaling.totalUsersCapacity,
-        dailyRequestsCapacity: scaling.dailyRequestsCapacity,
+        verifiedConcurrentVus: scaling.verifiedConcurrentVus,
+        okRequestsExecuted: scaling.okRequestsExecuted,
         verifiedRequestsExecuted: scaling.verifiedRequestsExecuted,
+        passRatePercent: scaling.passRatePercent,
       }
     })
   }, [liveApps])
@@ -587,17 +589,17 @@ export function Edition12PlainMinimal({
               <thead>
                 <tr className="border-b border-[#111111] text-[#111111]">
                   <th className="py-1.5 pr-3 font-semibold">Service</th>
+                  <th className="py-1.5 pr-3 font-semibold">Use Case</th>
                   <th className="py-1.5 pr-3 text-right font-semibold">p50</th>
                   <th className="py-1.5 pr-3 text-right font-semibold">Peak RPS</th>
-                  <th className="py-1.5 pr-3 text-right font-semibold">Active Users</th>
-                  <th className="py-1.5 pr-3 text-right font-semibold">Total Users</th>
-                  <th className="py-1.5 text-right font-semibold">Total Requests</th>
+                  <th className="py-1.5 pr-3 text-right font-semibold">Active VUs</th>
+                  <th className="py-1.5 text-right font-semibold">Verified Reqs</th>
                 </tr>
               </thead>
               <tbody>
                 {telemetryRows.map((row) => (
                   <tr key={row.slug} className="border-b border-[#E5E5E5]">
-                    <td className="py-1.5 pr-3">
+                    <td className="py-1.5 pr-3 whitespace-nowrap">
                       <a
                         href={row.url}
                         target="_blank"
@@ -607,20 +609,20 @@ export function Edition12PlainMinimal({
                         {row.name}
                       </a>
                     </td>
-                    <td className="py-1.5 pr-3 text-right font-semibold text-[#111111]">
+                    <td className="py-1.5 pr-3 font-sans text-[11px] text-[#444444]" title={row.probeUrl}>
+                      {row.useCase}
+                    </td>
+                    <td className="py-1.5 pr-3 text-right font-semibold whitespace-nowrap text-[#111111]">
                       {row.warmMedianMs}ms
                     </td>
-                    <td className="py-1.5 pr-3 text-right text-[#444444]">
+                    <td className="py-1.5 pr-3 text-right whitespace-nowrap text-[#444444]">
                       {row.peakRps}/s
                     </td>
-                    <td className="py-1.5 pr-3 text-right text-[#111111]">
-                      {formatCompactCount(row.activeUsersCapacity)}
+                    <td className="py-1.5 pr-3 text-right whitespace-nowrap text-[#111111]">
+                      {row.verifiedConcurrentVus} VUs
                     </td>
-                    <td className="py-1.5 pr-3 text-right text-[#444444]">
-                      {formatCompactCount(row.totalUsersCapacity)}/d
-                    </td>
-                    <td className="py-1.5 text-right text-[#444444]">
-                      {formatCompactCount(row.dailyRequestsCapacity)}/d ({row.verifiedRequestsExecuted})
+                    <td className="py-1.5 text-right whitespace-nowrap text-[#444444]">
+                      {row.okRequestsExecuted}/{row.verifiedRequestsExecuted} ({row.passRatePercent}%)
                     </td>
                   </tr>
                 ))}

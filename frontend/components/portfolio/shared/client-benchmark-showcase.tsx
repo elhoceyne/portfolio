@@ -12,7 +12,7 @@ import {
 import type { PortfolioStressReport } from '@/components/portfolio/benchmark-observatory'
 import { cn } from '@/lib/utils'
 
-const SHOWCASE_VU_TIERS = [1, 10, 25, 50, 100] as const
+const SHOWCASE_VU_TIERS = [1, 10, 25, 50] as const
 
 interface ClientBenchmarkShowcaseProps {
   liveApps?: LiveAppTelemetry[]
@@ -81,7 +81,7 @@ export function ClientBenchmarkShowcase({
   const inView = useInView(sectionRef, { once: true, margin: '-60px' })
   const reduced = useReducedMotion()
   const [raceRun, setRaceRun] = useState(1)
-  const [selectedVuTier, setSelectedVuTier] = useState<number>(100)
+  const [selectedVuTier, setSelectedVuTier] = useState<number>(50)
 
   const apps = useMemo<
     Array<{
@@ -129,12 +129,11 @@ export function ClientBenchmarkShowcase({
   }, [liveApps])
 
   const fastestMs = apps[0]?.ms ?? 75
-  const fleetActiveUsers = apps.reduce((s, a) => s + a.scaling.activeUsersCapacity, 0)
-  const fleetTotalUsers = apps.reduce((s, a) => s + a.scaling.totalUsersCapacity, 0)
-  const fleetDailyRequests = apps.reduce((s, a) => s + a.scaling.dailyRequestsCapacity, 0)
   const fleetVerifiedRequests = apps.reduce((s, a) => s + a.scaling.verifiedRequestsExecuted, 0)
+  const fleetOkRequests = apps.reduce((s, a) => s + a.scaling.okRequestsExecuted, 0)
+  const fleetCombinedRps = Number(apps.reduce((s, a) => s + a.scaling.peakRps, 0).toFixed(1))
   const reqPerSec = Math.round(stressReport?.requestsPerSecond ?? 408)
-  const dailyCapacityM = Math.max(1, Math.round(fleetDailyRequests / 1_000_000))
+  const dailyCapacityM = Math.max(1, Math.round((reqPerSec * 86400) / 1_000_000))
 
   const raceEntries = [
     {
@@ -406,9 +405,7 @@ export function ClientBenchmarkShowcase({
               </h3>
             </div>
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Verified across {formatCompactCount(fleetActiveUsers)} concurrent active users,{' '}
-              {formatCompactCount(fleetTotalUsers)} total users/day, and{' '}
-              {formatCompactCount(fleetDailyRequests)} requests/day ({fleetVerifiedRequests.toLocaleString('en-US')} live probes executed).
+              Strictly measured real GET API &amp; SSR workloads: {fleetOkRequests.toLocaleString('en-US')}/{fleetVerifiedRequests.toLocaleString('en-US')} HTTP 200 responses verified live ({fleetCombinedRps} combined peak req/s).
             </p>
           </div>
 
@@ -446,11 +443,11 @@ export function ClientBenchmarkShowcase({
             <thead>
               <tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
                 <th className="py-2 pr-3 font-medium">Live App</th>
+                <th className="py-2 pr-3 font-medium">Use Case</th>
                 <th className="py-2 pr-3 text-right font-medium">@{selectedVuTier} VUs (p50)</th>
                 <th className="py-2 pr-3 text-right font-medium">Throughput</th>
-                <th className="py-2 pr-3 text-right font-medium">Active Users</th>
-                <th className="py-2 pr-3 text-right font-medium">Total Users</th>
-                <th className="py-2 text-right font-medium">Total Requests</th>
+                <th className="py-2 pr-3 text-right font-medium">Max VUs</th>
+                <th className="py-2 text-right font-medium">Verified Reqs</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]/60">
@@ -470,6 +467,9 @@ export function ClientBenchmarkShowcase({
                         {app.name}
                       </a>
                     </td>
+                    <td className="py-2 pr-3 font-sans text-[11px] text-[var(--muted-foreground)]">
+                      {app.scaling.useCase}
+                    </td>
                     <td className="py-2 pr-3 text-right tabular-nums text-[var(--foreground)]">
                       {tier?.p50Ms ?? app.ms}ms
                     </td>
@@ -480,16 +480,13 @@ export function ClientBenchmarkShowcase({
                       {tier?.rps ?? app.scaling.peakRps} req/s
                     </td>
                     <td className="py-2 pr-3 text-right tabular-nums text-[var(--foreground)]">
-                      {formatCompactCount(app.scaling.activeUsersCapacity)}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums text-[var(--foreground)]">
-                      {formatCompactCount(app.scaling.totalUsersCapacity)}/d
+                      {app.scaling.verifiedConcurrentVus} VUs
                     </td>
                     <td className="py-2 text-right tabular-nums text-[var(--muted-foreground)]">
                       <span className="font-semibold text-[var(--foreground)]">
-                        {formatCompactCount(app.scaling.dailyRequestsCapacity)}/d
+                        {app.scaling.okRequestsExecuted}/{app.scaling.verifiedRequestsExecuted}
                       </span>{' '}
-                      <span className="text-[10px]">({app.scaling.verifiedRequestsExecuted} run)</span>
+                      <span className="text-[10px]">({app.scaling.passRatePercent}%)</span>
                     </td>
                   </tr>
                 )

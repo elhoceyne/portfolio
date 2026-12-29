@@ -7,27 +7,158 @@ import { performance } from 'node:perf_hooks';
 
 dns.setDefaultResultOrder('ipv4first');
 
+/**
+ * Real Per-App Business Use-Case Benchmark Suite (v3 — Strictly Measured, Zero Extrapolations)
+ *
+ * Every target hits a genuine read-only production GET API or dynamic SSR workload
+ * (Laravel + PostgreSQL/MySQL, Next.js SSR + Prisma/Postgres/SQLite), verifying HTTP 200
+ * + non-empty body (and valid JSON for API endpoints) across 4 active-user concurrency tiers:
+ *   1 VU (6 reqs) -> 10 VUs (20 reqs) -> 25 VUs (25 reqs) -> 50 VUs (50 reqs) = 101 real GETs/app.
+ *
+ * Measures server TTFB (warmTtfbMedianMs / warmMedianMs) so local WAN download bandwidth
+ * never distorts backend response time, alongside real end-to-end throughput (peakRps),
+ * verified concurrent VUs (<=5% error), and exact requests executed / passed.
+ */
 const LIVE_TARGETS = [
-  { slug: 'opendesk', name: 'OpenDeskDZ', url: 'https://opendeskdz.com', cluster: 'OpenDesk VPS', containers: 10, note: '5 prod + 5 staging (Next.js, Laravel, Reverb, Worker, MySQL 8)' },
-  { slug: 'servos', name: 'Servos', url: 'https://servos.kodotiq.com', cluster: 'Kodotiq VPS', containers: 6, note: 'Next.js, Laravel 12, Worker, Scheduler, Redis 7, Postgres 16' },
-  { slug: 'autohub', name: 'AutoHub', url: 'https://autohub.kodotiq.com', cluster: 'Kodotiq VPS', containers: 8, note: 'React, Laravel, FastAPI AI, Data Pipeline, Reverb, Worker, Redis, Postgres 17' },
-  { slug: 'niro', name: 'Niro', url: 'https://niro.kodotiq.com', cluster: 'Kodotiq VPS', containers: 5, note: 'Frontend, Laravel API, Reverb WS, Worker, MySQL 8' },
-  { slug: 'gemgym', name: 'GemGym', url: 'https://gemgym.kodotiq.com', cluster: 'Kodotiq VPS', containers: 3, note: 'Tauri/React Web Portal, Backend API, Postgres 16' },
-  { slug: 'flashmind', name: 'FlashMind (StudyApp)', url: 'https://flashmind.kodotiq.com', cluster: 'Kodotiq VPS', containers: 3, note: 'Next.js 16, Laravel 12, MySQL 8 (PQC P2P + IndexedDB)' },
-  { slug: 'magic', name: 'Magic Technology', url: 'https://magic.kodotiq.com', cluster: 'Kodotiq VPS', containers: 2, note: 'Next.js 15 Creator Hub & Directory, Postgres 16' },
-  { slug: 'kodotiq', name: 'Kodotiq', url: 'https://kodotiq.com', cluster: 'Kodotiq VPS', containers: 2, note: 'Next.js Bilingual Studio Platform, Postgres 16' },
-  { slug: 'gcm', name: 'GCM Clinic OS', url: 'https://gcm.kodotiq.com', cluster: 'Kodotiq VPS', containers: 3, note: 'Laravel App, Queue Worker, Postgres 17' },
-  { slug: 'qff26', name: 'Qiskit Fall Fest 2026', url: 'https://qff-26.kodotiq.com', cluster: 'Kodotiq VPS', containers: 2, note: 'Next.js Event Platform, Postgres 16' },
-  { slug: 'qtc', name: 'Quantum Technology Club', url: 'https://quantum-tech-club.tech', cluster: 'Kodotiq VPS', containers: 1, note: 'Next.js USTHB Quantum Community Platform' },
-  { slug: 'matrix', name: 'Eisenhower Matrix', url: 'https://matrix.kodotiq.com', cluster: 'Kodotiq VPS', containers: 1, note: 'Next.js + Prisma + SQLite Priority App' },
+  {
+    slug: 'servos',
+    name: 'Servos',
+    url: 'https://servos.kodotiq.com',
+    probeUrl: 'https://api.servos.kodotiq.com/api/v1/public/qr/pB5AN37p3_OMVUIEXpT3u2WmUXvb-tLG',
+    useCase: 'QR Table Menu API (PG16)',
+    expectJson: true,
+    cluster: 'Kodotiq VPS',
+    containers: 6,
+    note: 'Laravel 12 QR menu & categories API backed by PostgreSQL 16 & Redis 7',
+  },
+  {
+    slug: 'autohub',
+    name: 'AutoHub',
+    url: 'https://autohub.kodotiq.com',
+    probeUrl: 'https://autohub.api.kodotiq.com/api/autospares/public/products?per_page=12&page=1&search=',
+    useCase: 'Spare Parts Search API (PG17)',
+    expectJson: true,
+    cluster: 'Kodotiq VPS',
+    containers: 8,
+    note: 'Laravel public spare-parts catalog search & pagination API on PostgreSQL 17',
+  },
+  {
+    slug: 'niro',
+    name: 'Niro',
+    url: 'https://niro.kodotiq.com',
+    probeUrl: 'https://niro.api.kodotiq.com/api/public/schools?perPage=6',
+    useCase: 'Schools Directory API (MySQL)',
+    expectJson: true,
+    cluster: 'Kodotiq VPS',
+    containers: 5,
+    note: 'Multi-tenant public schools & institutions directory API on MySQL 8',
+  },
+  {
+    slug: 'gemgym',
+    name: 'GemGym',
+    url: 'https://gemgym.kodotiq.com',
+    probeUrl: 'https://api.gemgym.kodotiq.com/v1/public/gyms',
+    useCase: 'Clubs Directory API (PG16)',
+    expectJson: true,
+    cluster: 'Kodotiq VPS',
+    containers: 3,
+    note: 'Public gym clubs & membership catalog API on PostgreSQL 16',
+  },
+  {
+    slug: 'opendesk',
+    name: 'OpenDeskDZ',
+    url: 'https://opendeskdz.com',
+    probeUrl: 'https://opendeskdz.com/',
+    useCase: 'Workspace Booking SSR (MySQL)',
+    expectJson: false,
+    cluster: 'OpenDesk VPS',
+    containers: 10,
+    note: 'Dynamic Next.js SSR workspace & service scheduling page on isolated 10-container VPS',
+  },
+  {
+    slug: 'magic',
+    name: 'Magic Technology',
+    url: 'https://magic.kodotiq.com',
+    probeUrl: 'https://magic.kodotiq.com/tools',
+    useCase: 'AI Tools Catalog SSR (PG16)',
+    expectJson: false,
+    cluster: 'Kodotiq VPS',
+    containers: 2,
+    note: 'Next.js 15 SSR AI tools directory queried via Prisma + PostgreSQL 16',
+  },
+  {
+    slug: 'kodotiq',
+    name: 'Kodotiq',
+    url: 'https://kodotiq.com',
+    probeUrl: 'https://kodotiq.com/projects',
+    useCase: 'Projects Catalog SSR (PG16)',
+    expectJson: false,
+    cluster: 'Kodotiq VPS',
+    containers: 2,
+    note: 'Next.js bilingual delivered-projects catalog SSR on PostgreSQL 16',
+  },
+  {
+    slug: 'gcm',
+    name: 'GCM Clinic OS',
+    url: 'https://gcm.kodotiq.com',
+    probeUrl: 'https://gcm.kodotiq.com/admin/login',
+    useCase: 'Clinical Portal SSR (PG17)',
+    expectJson: false,
+    cluster: 'Kodotiq VPS',
+    containers: 3,
+    note: 'Laravel clinical portal SSR route backed by PostgreSQL 17',
+  },
+  {
+    slug: 'flashmind',
+    name: 'FlashMind (StudyApp)',
+    url: 'https://flashmind.kodotiq.com',
+    probeUrl: 'https://flashmind.kodotiq.com/',
+    useCase: 'Study Workspace SSR (MySQL)',
+    expectJson: false,
+    cluster: 'Kodotiq VPS',
+    containers: 3,
+    note: 'Next.js 16 study workspace SSR backed by Laravel 12 + MySQL 8',
+  },
+  {
+    slug: 'qff26',
+    name: 'Qiskit Fall Fest 2026',
+    url: 'https://qff-26.kodotiq.com',
+    probeUrl: 'https://qff-26.kodotiq.com/',
+    useCase: 'Event Platform SSR (PG16)',
+    expectJson: false,
+    cluster: 'Kodotiq VPS',
+    containers: 2,
+    note: 'Next.js IBM Quantum event platform SSR on PostgreSQL 16',
+  },
+  {
+    slug: 'qtc',
+    name: 'Quantum Technology Club',
+    url: 'https://quantum-tech-club.tech',
+    probeUrl: 'https://quantum-tech-club.tech/',
+    useCase: 'Community Hub SSR',
+    expectJson: false,
+    cluster: 'Kodotiq VPS',
+    containers: 1,
+    note: 'Next.js USTHB quantum community platform SSR',
+  },
+  {
+    slug: 'matrix',
+    name: 'Eisenhower Matrix',
+    url: 'https://matrix.kodotiq.com',
+    probeUrl: 'https://matrix.kodotiq.com/login',
+    useCase: 'Priority Auth SSR (SQLite)',
+    expectJson: false,
+    cluster: 'Kodotiq VPS',
+    containers: 1,
+    note: 'Next.js + Prisma + SQLite WAL auth & priority workspace route',
+  },
 ];
 
-// 5-tier concurrency ramp: 1 -> 10 -> 25 -> 50 -> 100 simultaneous active virtual users
+// 4-tier real GET concurrency ramp: 1 -> 10 -> 25 -> 50 simultaneous active virtual users
 const CONCURRENT_TIERS = [
   { activeUsers: 10, requests: 20 },
   { activeUsers: 25, requests: 25 },
   { activeUsers: 50, requests: 50 },
-  { activeUsers: 100, requests: 100 },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,7 +181,7 @@ function openH2Session(origin) {
     const timer = setTimeout(() => {
       try { client.destroy(); } catch {}
       finish(null);
-    }, 15000);
+    }, 12000);
 
     client.once('connect', () => {
       clearTimeout(timer);
@@ -63,7 +194,7 @@ function openH2Session(origin) {
   });
 }
 
-function h2Request(client, reqPath, method = 'HEAD', timeoutMs = 45000) {
+function h2Get(client, reqPath, expectJson, timeoutMs = 35000) {
   return new Promise((resolve) => {
     const start = performance.now();
     if (!client || client.closed || client.destroyed) {
@@ -82,10 +213,10 @@ function h2Request(client, reqPath, method = 'HEAD', timeoutMs = 45000) {
     try {
       req = client.request({
         ':path': reqPath,
-        ':method': method,
-        'user-agent': 'Portfolio-Scaling-Verifier/2.0 (HTTP/2)',
+        ':method': 'GET',
+        'user-agent': 'Portfolio-UseCase-Verifier/3.0 (HTTP/2 GET)',
         'accept-encoding': 'gzip, deflate, br',
-        accept: 'text/html,application/xhtml+xml',
+        accept: expectJson ? 'application/json' : 'text/html,application/xhtml+xml',
       });
     } catch (err) {
       finish({ ok: false, status: 0, error: err.message, ttfbMs: 0, totalMs: 0, bytes: 0 });
@@ -96,6 +227,7 @@ function h2Request(client, reqPath, method = 'HEAD', timeoutMs = 45000) {
     let ttfbMs = 0;
     let bytes = 0;
     let encoding = 'identity';
+    let contentType = '';
 
     req.setTimeout(timeoutMs, () => {
       try { req.close(http2.constants.NGHTTP2_CANCEL); } catch {}
@@ -106,8 +238,7 @@ function h2Request(client, reqPath, method = 'HEAD', timeoutMs = 45000) {
       ttfbMs = performance.now() - start;
       status = Number(headers[':status'] || 0);
       encoding = String(headers['content-encoding'] || 'identity');
-      const contentLen = Number(headers['content-length'] || 0);
-      if (method === 'HEAD' && contentLen > 0) bytes = contentLen;
+      contentType = String(headers['content-type'] || '');
     });
 
     req.on('data', (chunk) => {
@@ -117,8 +248,10 @@ function h2Request(client, reqPath, method = 'HEAD', timeoutMs = 45000) {
     req.on('end', () => {
       const totalMs = performance.now() - start;
       const tlsProtocol = client.socket?.getProtocol ? client.socket.getProtocol() : 'TLSv1.3';
+      const statusOk = status >= 200 && status < 300;
+      const typeOk = !expectJson || contentType.toLowerCase().includes('json');
       finish({
-        ok: status >= 200 && status < 400,
+        ok: statusOk && bytes > 0 && typeOk,
         status,
         ttfbMs: Math.round(ttfbMs || totalMs),
         totalMs: Math.round(totalMs),
@@ -136,34 +269,37 @@ function h2Request(client, reqPath, method = 'HEAD', timeoutMs = 45000) {
   });
 }
 
-function h1Request(url, agent, method = 'HEAD', timeoutMs = 45000) {
+function h1Get(url, agent, expectJson, timeoutMs = 35000) {
   return new Promise((resolve) => {
     const start = performance.now();
     let ttfbMs = null;
     const req = https.request(
       url,
       {
-        method,
+        method: 'GET',
         agent,
         family: 4,
         timeout: timeoutMs,
         headers: {
-          'User-Agent': 'Portfolio-Scaling-Verifier/2.0 (keep-alive)',
+          'User-Agent': 'Portfolio-UseCase-Verifier/3.0 (keep-alive GET)',
           'Accept-Encoding': 'gzip, deflate, br',
-          Accept: 'text/html,application/xhtml+xml',
+          Accept: expectJson ? 'application/json' : 'text/html,application/xhtml+xml',
         },
       },
       (res) => {
         ttfbMs = performance.now() - start;
-        let bytes = Number(res.headers['content-length'] || 0);
+        let bytes = 0;
+        const contentType = String(res.headers['content-type'] || '');
         res.on('data', (chunk) => {
           bytes += chunk.length;
         });
         res.on('end', () => {
           const totalMs = performance.now() - start;
           const tlsProtocol = res.socket?.getProtocol ? res.socket.getProtocol() : 'TLSv1.3';
+          const statusOk = res.statusCode >= 200 && res.statusCode < 300;
+          const typeOk = !expectJson || contentType.toLowerCase().includes('json');
           resolve({
-            ok: res.statusCode >= 200 && res.statusCode < 400,
+            ok: statusOk && bytes > 0 && typeOk,
             status: res.statusCode,
             ttfbMs: Math.round(ttfbMs),
             totalMs: Math.round(totalMs),
@@ -186,7 +322,7 @@ function h1Request(url, agent, method = 'HEAD', timeoutMs = 45000) {
   });
 }
 
-async function runConcurrentTier(urlObj, activeUsers, totalRequests, h2Sessions, h1Agent, method) {
+async function runConcurrentTier(urlObj, activeUsers, totalRequests, h2Sessions, h1Agent, expectJson) {
   const reqPath = `${urlObj.pathname || '/'}${urlObj.search || ''}`;
   let dispatched = 0;
   const samples = [];
@@ -200,9 +336,9 @@ async function runConcurrentTier(urlObj, activeUsers, totalRequests, h2Sessions,
       let res;
       if (aliveSessions.length > 0) {
         const session = aliveSessions[(workerIdx + idx) % aliveSessions.length];
-        res = await h2Request(session, reqPath, method, 55000);
+        res = await h2Get(session, reqPath, expectJson, 45000);
       } else {
-        res = await h1Request(urlObj.href, h1Agent, method, 55000);
+        res = await h1Get(urlObj.href, h1Agent, expectJson, 45000);
       }
       samples.push(res);
     }
@@ -212,9 +348,9 @@ async function runConcurrentTier(urlObj, activeUsers, totalRequests, h2Sessions,
   const elapsedSec = Math.max(0.05, (performance.now() - startedAt) / 1000);
 
   const okSamples = samples.filter((s) => s.ok);
-  const totals = okSamples.map((s) => s.totalMs).sort((a, b) => a - b);
-  const avgMs = totals.length
-    ? Math.round(totals.reduce((acc, v) => acc + v, 0) / totals.length)
+  const ttfbs = okSamples.map((s) => s.ttfbMs).sort((a, b) => a - b);
+  const avgMs = ttfbs.length
+    ? Math.round(ttfbs.reduce((acc, v) => acc + v, 0) / ttfbs.length)
     : 0;
   const rps = Number((okSamples.length / elapsedSec).toFixed(1));
   const errorRatePercent = Number((((samples.length - okSamples.length) / Math.max(1, samples.length)) * 100).toFixed(2));
@@ -226,18 +362,17 @@ async function runConcurrentTier(urlObj, activeUsers, totalRequests, h2Sessions,
     okRequests: okSamples.length,
     rps,
     avgMs,
-    p50Ms: percentile(totals, 50),
-    p95Ms: percentile(totals, 95),
+    p50Ms: percentile(ttfbs, 50),
+    p95Ms: percentile(ttfbs, 95),
     errorRatePercent,
     tripBreaker: rateLimitedOr5xx / Math.max(1, samples.length) > 0.1 || errorRatePercent > 25,
   };
 }
 
 async function auditTarget(target, checkedAt) {
-  const urlObj = new URL(target.url);
+  const urlObj = new URL(target.probeUrl);
   const reqPath = `${urlObj.pathname || '/'}${urlObj.search || ''}`;
 
-  // Open 2 warm HTTP/2 TLS 1.3 sessions per app (eliminates local Wi-Fi SYN saturation)
   const h2Sessions = [];
   const primaryH2 = await openH2Session(urlObj.origin);
   if (primaryH2) {
@@ -247,25 +382,16 @@ async function auditTarget(target, checkedAt) {
   }
   const h1Agent = new https.Agent({ keepAlive: true, maxSockets: 25 });
 
-  // Probe HEAD support first; fall back to GET if HEAD returns 405
-  let probeMethod = 'HEAD';
-  const headCheck = h2Sessions[0] && !h2Sessions[0].closed
-    ? await h2Request(h2Sessions[0], reqPath, 'HEAD', 25000)
-    : await h1Request(urlObj.href, h1Agent, 'HEAD', 25000);
-  if (!headCheck.ok && headCheck.status === 405) {
-    probeMethod = 'GET';
-  }
-
-  // Tier 1 (1 Active User): initial probe + 5 warm sequential probes
-  const seqSamples = [headCheck];
+  // Tier 1 (1 Active User): 1 cold GET + 5 warm sequential GETs
+  const seqSamples = [];
   const t1Start = performance.now();
-  for (let i = 0; i < 5; i++) {
-    await sleep(60);
+  for (let i = 0; i < 6; i++) {
     const r = h2Sessions[0] && !h2Sessions[0].closed
-      ? await h2Request(h2Sessions[0], reqPath, probeMethod, 25000)
-      : await h1Request(urlObj.href, h1Agent, probeMethod, 25000);
+      ? await h2Get(h2Sessions[0], reqPath, target.expectJson, 30000)
+      : await h1Get(urlObj.href, h1Agent, target.expectJson, 30000);
     seqSamples.push(r);
     if (r.status >= 500) break;
+    if (i < 5) await sleep(100);
   }
   const t1Elapsed = Math.max(0.05, (performance.now() - t1Start) / 1000);
 
@@ -274,11 +400,10 @@ async function auditTarget(target, checkedAt) {
   const validSeq = seqSamples.filter((s) => s.ok);
   const seqPool = warmSamples.length ? warmSamples : validSeq;
   const warmTtfbs = seqPool.map((s) => s.ttfbMs).sort((a, b) => a - b);
-  const warmTotals = seqPool.map((s) => s.totalMs).sort((a, b) => a - b);
-  const warmMedianMs = percentile(warmTotals, 50);
-  const warmP95Ms = percentile(warmTotals, 95);
-  const seqAvgMs = warmTotals.length
-    ? Math.round(warmTotals.reduce((acc, v) => acc + v, 0) / warmTotals.length)
+  const warmTtfbMedianMs = percentile(warmTtfbs, 50);
+  const warmP95Ms = percentile(warmTtfbs, 95);
+  const seqAvgMs = warmTtfbs.length
+    ? Math.round(warmTtfbs.reduce((acc, v) => acc + v, 0) / warmTtfbs.length)
     : 0;
 
   const scalingTiers = [
@@ -286,9 +411,9 @@ async function auditTarget(target, checkedAt) {
       activeUsers: 1,
       requests: seqSamples.length,
       okRequests: validSeq.length,
-      rps: Number((Math.max(1, warmSamples.length) / t1Elapsed).toFixed(1)),
+      rps: Number((validSeq.length / t1Elapsed).toFixed(1)),
       avgMs: seqAvgMs,
-      p50Ms: warmMedianMs,
+      p50Ms: warmTtfbMedianMs,
       p95Ms: warmP95Ms,
       errorRatePercent: Number((((seqSamples.length - validSeq.length) / Math.max(1, seqSamples.length)) * 100).toFixed(2)),
     },
@@ -297,11 +422,11 @@ async function auditTarget(target, checkedAt) {
   let totalExecuted = seqSamples.length;
   let totalOk = validSeq.length;
 
-  // Escalate across 10 -> 25 -> 50 -> 100 concurrent active virtual users
+  // Escalate across 10 -> 25 -> 50 concurrent active virtual users
   if (validSeq.length > 0) {
     for (const tier of CONCURRENT_TIERS) {
-      await sleep(200);
-      const res = await runConcurrentTier(urlObj, tier.activeUsers, tier.requests, h2Sessions, h1Agent, probeMethod);
+      await sleep(250);
+      const res = await runConcurrentTier(urlObj, tier.activeUsers, tier.requests, h2Sessions, h1Agent, target.expectJson);
       totalExecuted += res.requests;
       totalOk += res.okRequests;
       scalingTiers.push({
@@ -328,32 +453,30 @@ async function auditTarget(target, checkedAt) {
   const passingTiers = scalingTiers.filter((t) => t.okRequests > 0 && t.errorRatePercent <= 5);
   const peakRps = passingTiers.reduce((m, t) => Math.max(m, t.rps), 0);
   const verifiedConcurrentVus = passingTiers.reduce((m, t) => Math.max(m, t.activeUsers), 1);
-  // Little's Law sustained active users (5s average human think-time between interactions)
-  const activeUsersCapacity = Math.max(verifiedConcurrentVus, Math.round(peakRps * 5));
-  // Verified 24h request & total-user capacity (40 requests/user/day)
-  const dailyRequestsCapacity = Math.round(peakRps * 86400);
-  const totalUsersCapacity = Math.round(dailyRequestsCapacity / 40);
   const errorRatePercent = Number((((totalExecuted - totalOk) / Math.max(1, totalExecuted)) * 100).toFixed(2));
 
   const entry = {
     slug: target.slug,
     name: target.name,
     url: target.url,
+    probeUrl: target.probeUrl,
+    useCase: target.useCase,
     cluster: target.cluster,
     containers: target.containers,
     note: target.note,
     status: first.status || 0,
     ok: totalOk > 0,
-    coldMs: first.totalMs || 0,
-    warmTtfbMedianMs: percentile(warmTtfbs, 50),
-    warmMedianMs,
+    coldMs: first.ttfbMs || first.totalMs || 0,
+    warmTtfbMedianMs,
+    warmMedianMs: warmTtfbMedianMs,
     warmP95Ms,
     peakRps: Number(peakRps.toFixed(1)),
     verifiedConcurrentVus,
-    activeUsersCapacity,
-    totalUsersCapacity,
+    activeUsersCapacity: verifiedConcurrentVus,
+    totalUsersCapacity: 0,
     verifiedRequestsExecuted: totalExecuted,
-    dailyRequestsCapacity,
+    okRequestsExecuted: totalOk,
+    dailyRequestsCapacity: 0,
     errorRatePercent,
     scalingTiers,
     payloadBytes: first.bytes || 0,
@@ -363,7 +486,7 @@ async function auditTarget(target, checkedAt) {
   };
 
   console.log(
-    `${entry.ok ? 'OK' : 'ERR'} [${entry.status}] ${entry.slug.padEnd(10)} h2=${h2Sessions.length} p50=${entry.warmMedianMs}ms peak=${entry.peakRps} req/s vus=${entry.verifiedConcurrentVus} activeCap=${entry.activeUsersCapacity} dailyUsers=${entry.totalUsersCapacity.toLocaleString()} reqsRun=${entry.verifiedRequestsExecuted} err=${entry.errorRatePercent}%`
+    `${entry.ok ? 'OK' : 'ERR'} [${entry.status}] ${entry.slug.padEnd(10)} "${entry.useCase.padEnd(30)}" p50=${entry.warmMedianMs}ms p95=${entry.warmP95Ms}ms peak=${entry.peakRps} req/s vus=${entry.verifiedConcurrentVus} ok=${entry.okRequestsExecuted}/${entry.verifiedRequestsExecuted} (${(100 - entry.errorRatePercent).toFixed(1)}%) bytes=${entry.payloadBytes}`
   );
   return entry;
 }
@@ -371,7 +494,6 @@ async function auditTarget(target, checkedAt) {
 async function main() {
   const checkedAt = new Date().toISOString();
 
-  // Run OpenDesk VPS cluster in parallel with Kodotiq VPS cluster (independent servers, zero contention!)
   const openDeskTargets = LIVE_TARGETS.filter((t) => t.cluster === 'OpenDesk VPS');
   const kodotiqTargets = LIVE_TARGETS.filter((t) => t.cluster !== 'OpenDesk VPS');
 
@@ -392,12 +514,14 @@ async function main() {
   const results = LIVE_TARGETS.map((t) => bySlug.get(t.slug));
 
   const totalVerifiedRequests = results.reduce((acc, r) => acc + r.verifiedRequestsExecuted, 0);
+  const totalOkRequests = results.reduce((acc, r) => acc + r.okRequestsExecuted, 0);
   const payload = {
     generatedAt: checkedAt,
-    methodology: '5-tier active-user concurrency scaling ramp (1 -> 10 -> 25 -> 50 -> 100 simultaneous HTTP/2 TLS 1.3 virtual users per live app, 200ms cooldown, automatic 429/5xx circuit-breaker).',
+    methodology: 'Real per-app business GET API & SSR workload benchmarks (HTTP/2 TLS 1.3, 1 -> 10 -> 25 -> 50 concurrent active VUs, server TTFB p50/p95, body-verified HTTP 200, zero extrapolations).',
     totalLiveApps: results.filter((r) => r.ok).length,
     totalContainersTracked: 51,
     totalVerifiedRequests,
+    totalOkRequests,
     clusters: [
       { name: 'Kodotiq Cloud VPS', containers: 41, role: 'Primary Dokploy multi-tenant SaaS & AI cluster' },
       { name: 'OpenDesk Production VPS', containers: 10, role: 'Dedicated OpenDeskDZ prod + staging cluster' },
@@ -414,7 +538,7 @@ async function main() {
     await fs.mkdir(path.dirname(outPath), { recursive: true });
     await fs.writeFile(outPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
   }
-  console.log(`\nSaved multi-tier scaling telemetry (${totalVerifiedRequests} verified live HTTPS requests) to ${outPaths.join(' and ')}`);
+  console.log(`\nSaved real use-case GET telemetry (${totalOkRequests}/${totalVerifiedRequests} verified HTTP 200 responses) to ${outPaths.join(' and ')}`);
 }
 
 main().catch((err) => {
