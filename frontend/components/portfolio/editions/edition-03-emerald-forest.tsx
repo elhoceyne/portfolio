@@ -45,7 +45,11 @@ import {
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
-import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import {
+  useEditionHref,
+  usePortfolioProfile,
+} from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { ClientBenchmarkShowcase } from '@/components/portfolio/shared/client-benchmark-showcase'
 import { cn } from '@/lib/utils'
@@ -489,6 +493,7 @@ export function Edition03EmeraldForest({
   onOpenBenchmarks,
 }: PortfolioDesignViewProps) {
   const editionHref = useEditionHref()
+  const profile = usePortfolioProfile()
   const prefersReduced = Boolean(useReducedMotion())
   const isDesktopLg = useMediaQuery('(min-width: 1024px)')
   const hasFinePointer = useMediaQuery('(pointer: fine)')
@@ -2148,49 +2153,69 @@ export function Edition03EmeraldForest({
 
       {/* Bespoke Cypress Footer */}
       <footer className="relative z-10 border-t border-[#1E4035] bg-[#0B1915] py-10">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 text-xs text-[#A7C7BA] sm:flex-row sm:items-center sm:px-6">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34D399]/50 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#34D399]" />
-            </span>
-            <span className="font-display font-semibold text-[#ECFDF5]">
-              Souala Elhoussine
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>Algiers &amp; Remote</span>
+        <div className="mx-auto max-w-6xl space-y-5 px-4 text-xs text-[#A7C7BA] sm:px-6">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2">
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34D399]/50 motion-reduce:animate-none" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#34D399]" />
+              </span>
+              <span className="font-display font-semibold text-[#ECFDF5]">
+                {profile.full_name}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{profile.location}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+              {profile.email && (
+                <a
+                  href={`mailto:${profile.email}`}
+                  className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
+                >
+                  {profile.email}
+                </a>
+              )}
+              {profile.github_url && (
+                <a
+                  href={profile.github_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
+                >
+                  GitHub
+                </a>
+              )}
+              {profile.linkedin_url && (
+                <a
+                  href={profile.linkedin_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
+                >
+                  LinkedIn
+                </a>
+              )}
+              {profile.scholar_url && (
+                <a
+                  href={profile.scholar_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
+                >
+                  Scholar
+                </a>
+              )}
+              <Link
+                href={editionHref('/bio')}
+                className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
+              >
+                Bio
+              </Link>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
-            <a
-              href="mailto:e.souala@esi-sba.dz"
-              className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
-            >
-              e.souala@esi-sba.dz
-            </a>
-            <a
-              href="https://github.com/elhoceyne"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://www.linkedin.com/in/elhoceyne/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
-            >
-              LinkedIn
-            </a>
-            <Link
-              href={editionHref('/bio')}
-              className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#6EE7B7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399]"
-            >
-              Bio
-            </Link>
-          </div>
+          <BmcFooterSupport edition="emerald-forest" variant="editorial" />
         </div>
       </footer>
     </div>

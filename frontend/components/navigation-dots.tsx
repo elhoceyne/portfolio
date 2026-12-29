@@ -67,7 +67,7 @@ export default function NavigationDots() {
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Link
-                                    href="https://github.com/Greghori101"
+                                    href="https://github.com/elhoceyne"
                                     target="_blank"
                                     className="group relative w-3 h-3 rounded-full bg-accent/70 hover:bg-accent hover:scale-150 hover:shadow-lg hover:shadow-accent/50 transition-all duration-300 flex items-center justify-center cursor-pointer"
                                 >

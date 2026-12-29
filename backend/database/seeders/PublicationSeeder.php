@@ -76,7 +76,7 @@ class PublicationSeeder extends Seeder
                 'status' => 'Upstream PR',
                 'authors' => 'elhoceyne',
                 'publication' => 'Fixes CLI child-process argument quoting on Windows environments with spaced paths.',
-                'link' => 'https://github.com/elhoceyne',
+                'link' => 'https://github.com/flock-php/flock/pull/164',
                 'metrics' => [
                     ['label' => 'Project', 'value' => 'Flock'],
                     ['label' => 'Ecosystem', 'value' => 'Dev Tooling'],
@@ -157,7 +157,7 @@ class PublicationSeeder extends Seeder
                 'status' => 'Issued Aug 2026',
                 'authors' => 'IBM Quantum',
                 'publication' => 'Awarded Quantum Excellence distinction for completing hands-on Qiskit labs across quantum physics, chemistry, and algorithm circuits.',
-                'link' => null,
+                'link' => 'https://github.com/elhoceyne/qgss-2026',
                 'metrics' => [['label' => 'Issuer', 'value' => 'IBM Quantum']],
                 'sort_order' => 100,
             ],

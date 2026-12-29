@@ -292,9 +292,56 @@ export const EDITION_CATALOG: EditionMeta[] = [
   },
 ]
 
+const EDITION_STYLE_ALIASES: Record<string, EditionId> = {
+  '0': 'plain-minimal',
+  hub: 'plain-minimal',
+  '1': 'washi-kanji',
+  '01': 'washi-kanji',
+  'washi-kanji': 'washi-kanji',
+  '2': 'yoru-kanji',
+  '02': 'yoru-kanji',
+  'yoru-kanji': 'yoru-kanji',
+  '3': 'emerald-forest',
+  '03': 'emerald-forest',
+  'emerald-forest': 'emerald-forest',
+  '4': 'solenne-glacier',
+  '04': 'solenne-glacier',
+  'solenne-glacier': 'solenne-glacier',
+  '5': 'swiss-vermilion',
+  '05': 'swiss-vermilion',
+  'swiss-vermilion': 'swiss-vermilion',
+  '6': 'terracotta-atelier',
+  '06': 'terracotta-atelier',
+  'terracotta-atelier': 'terracotta-atelier',
+  '7': 'geminisland-voxel',
+  '07': 'geminisland-voxel',
+  'geminisland-voxel': 'geminisland-voxel',
+  '8': 'gamepad-console',
+  '08': 'gamepad-console',
+  'gamepad-console': 'gamepad-console',
+  '9': 'table-workbench',
+  '09': 'table-workbench',
+  'table-workbench': 'table-workbench',
+  '10': 'flip-tile-wall',
+  'flip-tile-wall': 'flip-tile-wall',
+  '11': 'light-table-canvas',
+  'light-table-canvas': 'light-table-canvas',
+  '12': 'plain-minimal',
+  'blank-html': 'plain-minimal',
+  '12-blank-html': 'plain-minimal',
+  'plain-minimal': 'plain-minimal',
+}
+
+export function resolveEditionId(raw?: string | null): EditionId | null {
+  if (!raw) return null
+  const key = raw.trim().toLowerCase()
+  return EDITION_STYLE_ALIASES[key] ?? null
+}
+
 export function getEditionMeta(id: string | undefined): EditionMeta | null {
-  if (!id) return null
-  return EDITION_CATALOG.find((e) => e.id === id) ?? null
+  const resolved = resolveEditionId(id)
+  if (!resolved) return null
+  return EDITION_CATALOG.find((e) => e.id === resolved) ?? null
 }
 
 export function buildEditionCssVars(vars: EditionThemeVars): CSSProperties {

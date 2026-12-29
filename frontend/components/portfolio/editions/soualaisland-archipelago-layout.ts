@@ -144,10 +144,10 @@ function remapCameraPreset(cam: CameraPreset): CameraPreset {
 }
 
 export const OVERVIEW_CAMERA: CameraPreset = {
-  target: [-28, 10.5, 16],
+  target: [-22, 7.5, 8],
   yaw: 0.38,
-  pitch: 0.45,
-  distance: 228,
+  pitch: 0.43,
+  distance: 168,
 }
 
 export const DISTRICT_CAMERAS: Record<DistrictId, CameraPreset> = {
@@ -250,29 +250,29 @@ const RAW_ISLAND_DECKS: WalkableIslandDeck[] = [
   { id: 'isl6b-sakura-cliff', island: 6, minX: 110, maxX: 126, minZ: -36, maxZ: -26, y: 0 },
 ]
 
-// Direct world-coordinate expansion decks for the 6 colossal Giant Islands (zero cluster shift!)
+// Direct world-coordinate expansion decks for the 6 compact Giant Islands (zero cluster shift!)
 const WORLD_MACRO_ISLAND_DECKS: WalkableIslandDeck[] = [
   // Giant Island 1 — West Metropolis: Dense Skyscraper CBD, Commercial Shops & Central Park
-  { id: 'west-cbd-skyscrapers', island: 2, minX: -284, maxX: -199.2, minZ: -96, maxZ: 20, y: 0 },
-  { id: 'west-north-uptown', island: 2, minX: -248, maxX: -126, minZ: -122, maxZ: -64, y: 0 },
+  { id: 'west-cbd-skyscrapers', island: 2, minX: -276, maxX: -199.2, minZ: -72, maxZ: 18, y: 0 },
+  { id: 'west-north-uptown', island: 2, minX: -244, maxX: -128, minZ: -114, maxZ: -64, y: 0 },
 
   // Giant Island 2A — North-Central Google-Style Hyperscale AI Datacenter Campus
-  { id: 'north-google-ai-campus', island: 1, minX: -64, maxX: 42, minZ: -154, maxZ: -76, y: 0 },
+  { id: 'north-google-ai-campus', island: 1, minX: -58, maxX: 42, minZ: -148, maxZ: -76, y: 0 },
 
   // Giant Island 2B — North-East Smart Manufacturing & Industrial Peninsula
-  { id: 'ne-industrial-manufacturing', island: 1, minX: 72, maxX: 156, minZ: -148, maxZ: -36, y: 0 },
+  { id: 'ne-industrial-manufacturing', island: 1, minX: 72, maxX: 152, minZ: -142, maxZ: -36, y: 0 },
 
   // Giant Island 3 — East National Nature Habitat Reserve, Wildlife Lake & Botanical Parks
-  { id: 'east-nature-valley', island: 6, minX: 182.8, maxX: 286, minZ: -88, maxZ: 88, y: 0 },
-  { id: 'east-north-woods', island: 6, minX: 132, maxX: 182.8, minZ: -92, maxZ: -36, y: 0 },
-  { id: 'east-south-park', island: 6, minX: 132, maxX: 182.8, minZ: 38, maxZ: 94, y: 0 },
+  { id: 'east-nature-valley', island: 6, minX: 182.8, maxX: 256, minZ: -64, maxZ: 64, y: 0 },
+  { id: 'east-north-woods', island: 6, minX: 134, maxX: 182.8, minZ: -68, maxZ: -36, y: 0 },
+  { id: 'east-south-park', island: 6, minX: 134, maxX: 182.8, minZ: 38, maxZ: 68, y: 0 },
 
   // Giant Island 4A — South-West University Town, Shops & Mediterranean Coastal Park
-  { id: 'sw-campus-town-park', island: 3, minX: -262, maxX: -189.2, minZ: 104, maxZ: 192, y: 0 },
+  { id: 'sw-campus-town-park', island: 3, minX: -254, maxX: -189.2, minZ: 104, maxZ: 184, y: 0 },
 
   // Giant Island 4B — South-East Biotech Towers, Harbor Logistics & Waterfront Healing Park
-  { id: 'se-biotech-harbor', island: 4, minX: 36, maxX: 86, minZ: 104, maxZ: 154.8, y: 0 },
-  { id: 'se-waterfront-park', island: 4, minX: -38, maxX: 84, minZ: 154.8, maxZ: 206, y: 0 },
+  { id: 'se-biotech-harbor', island: 4, minX: 36, maxX: 82, minZ: 104, maxZ: 154.8, y: 0 },
+  { id: 'se-waterfront-park', island: 4, minX: -36, maxX: 78, minZ: 154.8, maxZ: 196, y: 0 },
 ]
 
 export const WALKABLE_ISLAND_DECKS: WalkableIslandDeck[] = [
@@ -2182,7 +2182,11 @@ export class MicroVoxelBuilder {
    * Partition all 6-neighbor-culled micro-voxels into spatial sector InstancedMesh chunks
    * (`chunkSizeMeters × chunkSizeMeters`) with tight boundingSpheres for true GPU & CPU frustum/LOD culling.
    */
-  buildChunked(chunkSizeMeters = 48): ChunkedVoxelWorld {
+  buildChunked(
+    chunkSizeMeters = 48,
+    opts?: { skipDetailTier?: boolean },
+  ): ChunkedVoxelWorld {
+    const skipDetail = opts?.skipDetailTier ?? false
     const isBrightNightEmitter = (hex: number): boolean => {
       const r = ((hex >> 16) & 0xff) / 255
       const g = ((hex >> 8) & 0xff) / 255
@@ -2248,7 +2252,9 @@ export class MicroVoxelBuilder {
       }
 
       if (cell.detail) {
-        b.detail.push(cell)
+        if (!skipDetail) {
+          b.detail.push(cell)
+        }
       } else {
         b.macro.push(cell)
       }

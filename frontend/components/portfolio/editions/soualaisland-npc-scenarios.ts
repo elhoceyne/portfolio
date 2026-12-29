@@ -1,5 +1,11 @@
 import * as THREE from 'three'
 import { getOrigClusterShift, getSurfaceHeight } from './soualaisland-archipelago-layout'
+import {
+  createOwnedSoundEmitter,
+  updateEmitterTransform,
+  type OwnedSoundEmitter,
+  type WorldSoundKind,
+} from './soualaisland-spatial-audio'
 
 export interface ScenarioCallout {
   id: string
@@ -12,6 +18,7 @@ export interface ScenarioCallout {
 export interface NpcScenariosHandle {
   group: THREE.Group
   callouts: ScenarioCallout[]
+  soundEmitters: OwnedSoundEmitter[]
   update: (
     t: number,
     dt: number,
@@ -390,6 +397,8 @@ function animateNpcWalk(
   const bounce = walking ? Math.abs(Math.cos(t * 9.5)) * 0.05 : Math.sin(t * 2.4) * 0.012
   npc.group.position.set(x, groundY + bounce, z)
   npc.group.rotation.y = rotY
+  npc.group.userData._walking = walking
+  npc.group.userData._armMode = armMode
   npc.leftLeg.rotation.x = stride * 0.62
   npc.rightLeg.rotation.x = -stride * 0.62
 
@@ -712,6 +721,45 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
   const pools = createResourcePools()
   const callouts: ScenarioCallout[] = []
   const updaters: ScenarioUpdater[] = []
+  const soundEmitters: OwnedSoundEmitter[] = []
+
+  interface BoundScenarioAudio {
+    scenarioIdx: number
+    obj: THREE.Object3D
+    emitter: OwnedSoundEmitter
+    yOffset: number
+    stateFn?: (t: number) => {
+      kind?: WorldSoundKind
+      active?: boolean
+      walking?: boolean
+      talking?: boolean
+      sirenActive?: boolean
+      intensity?: number
+    }
+  }
+  const boundAudios: BoundScenarioAudio[] = []
+
+  const bindActorAudio = (
+    scenarioIdx: number,
+    obj: THREE.Object3D,
+    id: string,
+    kind: WorldSoundKind,
+    label: string,
+    opts?: {
+      yOffset?: number
+      stateFn?: BoundScenarioAudio['stateFn']
+    },
+  ) => {
+    const emitter = createOwnedSoundEmitter({ id, kind, label })
+    soundEmitters.push(emitter)
+    boundAudios.push({
+      scenarioIdx,
+      obj,
+      emitter,
+      yOffset: opts?.yOffset ?? (kind === 'npc-talk' ? 1.25 : 0.8),
+      stateFn: opts?.stateFn,
+    })
+  }
 
   // Shared scratch structs for zero-allocation updates
   const sampleA: PolylineSample = { x: 0, z: 0, rotY: 0 }
@@ -736,12 +784,24 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
 
     const sedan = createCompactCar(pools, 0x2563eb)
     g.add(sedan.group)
+    bindActorAudio(0, sedan.group, 'npc-autohub-sedan', 'broken-car', 'AutoHub Broken Sedan', {
+      stateFn: (t) => {
+        const ct = t % 24.0
+        return {
+          kind: ct < 16.0 ? 'broken-car' : 'car',
+          active: true,
+          intensity: ct < 10.0 ? 1.15 : ct >= 21.0 ? 0.9 : 0.45,
+        }
+      },
+    })
 
     const towTruck = createTowLinkTruck(pools)
     g.add(towTruck.group)
+    bindActorAudio(0, towTruck.group, 'npc-autohub-towlink', 'truck', 'TowLink Rescue Truck')
 
     // Car Owner NPC with glowing smartphone held in right hand (lifts when calling!)
     const owner = createMiniNpc(pools, 0x38bdf8, 0x1e293b, 'none')
+    bindActorAudio(0, owner.group, 'npc-autohub-owner', 'npc-talk', 'AutoHub Car Owner')
     const phoneMat = pools.dynMat(0x67e8f9, {
       emissive: 0x38bdf8,
       emissiveIntensity: 1.4,
@@ -754,9 +814,11 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     // Mechanic NPC inside MechanicHub bay apron
     const mechanic = createMiniNpc(pools, 0xf97316, 0x1e293b, 'hardhat')
     g.add(mechanic.group)
+    bindActorAudio(0, mechanic.group, 'npc-autohub-mechanic', 'npc-talk', 'MechanicHub Technician')
 
     // AutoSpares Runner NPC carrying glowing orange OEM spare-part crate
     const sparesRunner = createMiniNpc(pools, 0xfb923c, 0x334155, 'cap')
+    bindActorAudio(0, sparesRunner.group, 'npc-autohub-runner', 'npc-talk', 'AutoSpares Runner')
     const oemCrateMat = pools.dynMat(0xf97316, {
       emissive: 0xf97316,
       emissiveIntensity: 0.9,
@@ -1175,6 +1237,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const diner1 = createMiniNpc(pools, 0xf43f5e, 0x1e293b, 'none')
     const diner2 = createMiniNpc(pools, 0x38bdf8, 0x334155, 'cap')
     g.add(diner1.group, diner2.group)
+    bindActorAudio(1, diner1.group, 'npc-servos-diner1', 'npc-talk', 'Servos Patio Diner A')
+    bindActorAudio(1, diner2.group, 'npc-servos-diner2', 'npc-talk', 'Servos Patio Diner B')
 
     // Chef NPC (white toque) carrying hot pizza tray
     const chef = createMiniNpc(pools, 0xf8fafc, 0x1e293b, 'chef')
@@ -1183,6 +1247,7 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     addPart(chefTray, pools, 0.4, 0.06, 0.4, 0, 0.05, 0, pizzaMat, false)
     attachNpcProp(chef, chefTray)
     g.add(chef.group)
+    bindActorAudio(1, chef.group, 'npc-servos-chef', 'npc-talk', 'Servos Brick-Oven Chef')
 
     // Waiter NPC with carryable pizza tray
     const waiter = createMiniNpc(pools, 0x0f172a, 0x0f172a, 'none')
@@ -1191,6 +1256,7 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     addPart(waiterTray, pools, 0.4, 0.06, 0.4, 0, 0.05, 0, pizzaMat, false)
     attachNpcProp(waiter, waiterTray)
     g.add(waiter.group)
+    bindActorAudio(1, waiter.group, 'npc-servos-waiter', 'npc-talk', 'Servos Bistro Waiter')
 
     // WebSocket Spark + Margin Pulse Ring
     const kdsSparkMat = pools.dynMat(0x22d3ee, { emissive: 0x22d3ee, emissiveIntensity: 1.8 })
@@ -1317,6 +1383,9 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const att1 = createMiniNpc(pools, 0x14b8a6, 0x334155, 'cap')
     const att2 = createMiniNpc(pools, 0xf59e0b, 0x1e293b, 'none')
     g.add(host.group, workshopHost.group, att1.group, att2.group)
+    bindActorAudio(2, freelancer.group, 'npc-opendesk-freelancer', 'npc-talk', 'OpenDesk Freelancer')
+    bindActorAudio(2, host.group, 'npc-opendesk-host', 'npc-talk', 'OpenDesk Reception Host')
+    bindActorAudio(2, workshopHost.group, 'npc-opendesk-workshop', 'npc-talk', 'OpenDesk Workshop Speaker')
 
     const lockRing = createPulseRing(0x38bdf8, 0.65, 0.95)
     g.add(lockRing.mesh)
@@ -1394,11 +1463,14 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     // (A) Yellow Niro School Bus + 2 Students + Teacher
     const bus = createNiroSchoolBus(pools)
     g.add(bus.group)
+    bindActorAudio(3, bus.group, 'npc-niro-bus', 'bus', 'Niro Village School Bus')
 
     const student1 = createMiniNpc(pools, 0x3b82f6, 0x1e293b, 'cap')
     const student2 = createMiniNpc(pools, 0xec4899, 0x334155, 'none')
     const teacher = createMiniNpc(pools, 0x10b981, 0x0f172a, 'grad')
     g.add(student1.group, student2.group, teacher.group)
+    bindActorAudio(3, student1.group, 'npc-niro-student1', 'npc-talk', 'Niro Student A')
+    bindActorAudio(3, teacher.group, 'npc-niro-teacher', 'npc-talk', 'Niro School Teacher')
 
     // Clean village avenue loop avoiding all 5 Niro building colliders
     const busLoop = buildPolyline(
@@ -1423,6 +1495,7 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const evAtt1 = createMiniNpc(pools, 0x8b5cf6, 0x1e293b, 'none')
     const evAtt2 = createMiniNpc(pools, 0x06b6d4, 0x1e293b, 'cap')
     g.add(evAtt1.group, evAtt2.group)
+    bindActorAudio(3, evAtt1.group, 'npc-niro-event-att1', 'npc-talk', 'Niro Event Attendee')
 
     // (C) Village Library ISBN Kiosk (-71, 98.2) + Reader NPC + Book + Bench (-66.8, 99.4)
     const libKioskMat = pools.dynMat(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 1.2 })
@@ -1437,6 +1510,7 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     )
     attachNpcProp(reader, bookProp)
     g.add(reader.group)
+    bindActorAudio(3, reader.group, 'npc-niro-reader', 'npc-talk', 'Niro Library Reader')
 
     const CYCLE = 18.0
 
@@ -1572,6 +1646,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const athlete = createMiniNpc(pools, 0x10b981, 0x0f172a, 'cap')
     const coach = createMiniNpc(pools, 0xf59e0b, 0x1e293b, 'none')
     g.add(athlete.group, coach.group)
+    bindActorAudio(4, athlete.group, 'npc-gemgym-athlete', 'npc-talk', 'GemGym Athlete')
+    bindActorAudio(4, coach.group, 'npc-gemgym-coach', 'npc-talk', 'GemGym Coach')
 
     const CYCLE = 10.0
 
@@ -1656,6 +1732,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const cohortL = createMiniNpc(pools, 0x38bdf8, 0x1e293b, 'none')
     const cohortR = createMiniNpc(pools, 0xa855f7, 0x1e293b, 'cap')
     g.add(cohortL.group, cohortR.group)
+    bindActorAudio(5, prof.group, 'npc-flashmind-prof', 'npc-talk', 'FlashMind Professor')
+    bindActorAudio(5, cohortL.group, 'npc-flashmind-student', 'npc-talk', 'FlashMind Student')
 
     // 5 oscillating cyan/violet ML-KEM P2P particle orbs
     const p2pOrbs: THREE.Mesh[] = []
@@ -1752,6 +1830,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const auditor = createMiniNpc(pools, 0x334155, 0x0f172a, 'none')
     const treasury = createMiniNpc(pools, 0x059669, 0x0f172a, 'none')
     g.add(auditor.group, treasury.group)
+    bindActorAudio(6, vendor.group, 'npc-sge-vendor', 'npc-talk', 'SGE Bidding Vendor')
+    bindActorAudio(6, auditor.group, 'npc-sge-auditor', 'npc-talk', 'SGE Audit Board Officer')
 
     const auditRing = createPulseRing(0xf59e0b, 0.65, 0.95)
     const awardBeaconMat = pools.dynMat(0x10b981, {
@@ -1863,6 +1943,7 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     // Cyan 3D E-Scooter + Rider NPC (standing rider for kiosk, mounted rider for ride!)
     const scooter = createEScooter(pools, 0x0ea5e9)
     g.add(scooter.group)
+    bindActorAudio(7, scooter.group, 'npc-fentec-scooter', 'scooter', 'FenTec Live E-Scooter')
 
     const mountedRider = createMiniNpc(pools, 0x0ea5e9, 0x0f172a, 'cap')
     mountedRider.leftArm.rotation.x = -1.05
@@ -1881,6 +1962,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const batteryPack = new THREE.Mesh(pools.box(0.32, 0.44, 0.26), battGlowMat)
     attachNpcProp(tech, batteryPack)
     g.add(tech.group)
+    bindActorAudio(7, walkingRider.group, 'npc-fentec-rider', 'npc-talk', 'FenTec Scooter Rider')
+    bindActorAudio(7, tech.group, 'npc-fentec-tech', 'npc-talk', 'FenTec Battery-Swap Tech')
 
     // Full Perimeter E-Scooter Loop cleanly wrapping col-fentec (-33..-11, 68.5..86.5)
     const scooterLoop = buildPolyline(
@@ -1993,10 +2076,15 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     // GCM Ambulance
     const ambulance = createGcmAmbulance(pools)
     g.add(ambulance.group)
+    bindActorAudio(8, ambulance.group, 'npc-gcm-ambulance', 'ambulance', 'GCM ER Ambulance', {
+      stateFn: (t) => ({ sirenActive: t % 16.0 < 5.5 }),
+    })
 
     const paramedic = createMiniNpc(pools, 0xef4444, 0x1e293b, 'cap')
     const physician = createMiniNpc(pools, 0xf8fafc, 0x0f766e, 'doctor')
     g.add(paramedic.group, physician.group)
+    bindActorAudio(8, paramedic.group, 'npc-gcm-paramedic', 'npc-talk', 'GCM ER Paramedic')
+    bindActorAudio(8, physician.group, 'npc-gcm-physician', 'npc-talk', 'GCM Clinic Physician')
 
     // Cutaway RadAssist MRI Scanner Assembly at (19.0, 0, 66.8) (open-air visible bay right in front of RadAssist Wing)
     const mriGroup = new THREE.Group()
@@ -2039,6 +2127,11 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
 
     const radiologist = createMiniNpc(pools, 0xf8fafc, 0x0e7490, 'doctor')
     g.add(radiologist.group)
+    bindActorAudio(8, radiologist.group, 'npc-radassist-radiologist', 'npc-talk', 'RadAssist Radiologist')
+    bindActorAudio(8, mriGroup, 'npc-radassist-mri', 'mri', 'RadAssist DICOM MRI Bore', {
+      yOffset: 1.2,
+      stateFn: (t) => ({ active: 0.55 + Math.sin(t * 0.9) * 0.55 > 0.45 }),
+    })
 
     // Ambulance ER Loop along z = 63.8..66.5
     const ambPath = buildPolyline([
@@ -2144,6 +2237,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const clientNpc = createMiniNpc(pools, 0x38bdf8, 0x0f172a, 'none')
     const archNpc = createMiniNpc(pools, 0x6366f1, 0x1e293b, 'none')
     g.add(clientNpc.group, archNpc.group)
+    bindActorAudio(9, clientNpc.group, 'npc-kodotiq-client', 'npc-talk', 'Kodotiq Client')
+    bindActorAudio(9, archNpc.group, 'npc-kodotiq-arch', 'npc-talk', 'Kodotiq Solutions Architect')
 
     const holoMat = pools.dynMat(0x6366f1, {
       emissive: 0x38bdf8,
@@ -2217,6 +2312,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const buyer = createMiniNpc(pools, 0x38bdf8, 0x1e293b, 'none')
     const salesEng = createMiniNpc(pools, 0xec4899, 0x0f172a, 'none')
     g.add(buyer.group, salesEng.group)
+    bindActorAudio(10, buyer.group, 'npc-magic-buyer', 'npc-talk', 'Magic Tech Industrial Buyer')
+    bindActorAudio(10, salesEng.group, 'npc-magic-sales', 'npc-talk', 'Magic Tech Sales Engineer')
 
     const CYCLE = 10.0
 
@@ -2290,6 +2387,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const maker = createMiniNpc(pools, 0x22c55e, 0x1e293b, 'none')
     const lead = createMiniNpc(pools, 0xf59e0b, 0x0f172a, 'cap')
     g.add(maker.group, lead.group)
+    bindActorAudio(11, maker.group, 'npc-matrix-maker', 'npc-talk', 'Matrix Deep-Work Maker')
+    bindActorAudio(11, lead.group, 'npc-matrix-lead', 'npc-talk', 'Matrix Team Lead')
 
     const CYCLE = 10.0
 
@@ -2343,6 +2442,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const challenger2 = createMiniNpc(pools, 0xa855f7, 0x1e293b, 'cap')
     const mentor = createMiniNpc(pools, 0xf59e0b, 0x0f172a, 'grad')
     g.add(challenger1.group, challenger2.group, mentor.group)
+    bindActorAudio(12, challenger1.group, 'npc-qff-challenger', 'npc-talk', 'QFF-26 Quantum Challenger')
+    bindActorAudio(12, mentor.group, 'npc-qff-mentor', 'npc-talk', 'QFF-26 Qiskit Mentor')
 
     // 4 Glowing Purple/Cyan Qubit Packets launching upward into the Dilution Chandelier
     const qubits: Array<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; offset: number }> = []
@@ -2401,6 +2502,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     const contributor = createMiniNpc(pools, 0xf43f5e, 0x1e293b, 'cap')
     const maintainer = createMiniNpc(pools, 0x22c55e, 0x0f172a, 'none')
     g.add(contributor.group, maintainer.group)
+    bindActorAudio(13, contributor.group, 'npc-oss-contributor', 'npc-talk', 'OSS Contributor')
+    bindActorAudio(13, maintainer.group, 'npc-oss-maintainer', 'npc-talk', 'OSS Maintainer')
 
     // PR Commit Packet + 4 Green CI Merge Sparks
     const prMat = pools.dynMat(0xf43f5e, { emissive: 0xf43f5e, emissiveIntensity: 1.6 })
@@ -2476,6 +2579,8 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     )
     attachNpcProp(sre1, tablet)
     g.add(sre1.group, sre2.group)
+    bindActorAudio(14, sre1.group, 'npc-dc-sre1', 'npc-talk', 'Hyperscale DC SRE A')
+    bindActorAudio(14, sre2.group, 'npc-dc-sre2', 'npc-talk', 'Hyperscale DC SRE B')
 
     // Automated Server-Blade Swap Cart
     const cart = new THREE.Group()
@@ -2496,6 +2601,7 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     addPart(cart, pools, 0.14, 0.22, 0.22, -0.5, 0.11, -0.72, pools.mat(0x090d16))
     addPart(cart, pools, 0.14, 0.22, 0.22, 0.5, 0.11, -0.72, pools.mat(0x090d16))
     g.add(cart)
+    bindActorAudio(14, cart, 'npc-dc-server-cart', 'server-cart', 'Automated Server-Blade Swap Cart')
 
     const CYCLE = 14.0
 
@@ -2594,9 +2700,43 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     })
   }
 
+  // Group bound audio actors by scenario index for O(1) per-scenario updates
+  const audiosByScenario: BoundScenarioAudio[][] = Array.from(
+    { length: updaters.length },
+    () => [],
+  )
+  for (let i = 0; i < boundAudios.length; i++) {
+    const ba = boundAudios[i]
+    if (audiosByScenario[ba.scenarioIdx]) {
+      audiosByScenario[ba.scenarioIdx].push(ba)
+    }
+  }
+
+  // Initialize every scenario's owned emitters at t = 0 so their exact world coordinates are live immediately
+  for (let i = 0; i < scenarios.length; i++) {
+    const [sx, sz] = scenarios[i].shift
+    const list = audiosByScenario[i]
+    for (let j = 0; j < list.length; j++) {
+      const ba = list[j]
+      updateEmitterTransform(
+        ba.emitter,
+        ba.obj.position.x + sx,
+        ba.obj.position.y + ba.yOffset,
+        ba.obj.position.z + sz,
+        0.016,
+        {
+          active: ba.obj.visible,
+          walking: Boolean(ba.obj.userData._walking),
+          talking: ba.emitter.kind === 'npc-talk' && ba.obj.visible,
+        },
+      )
+    }
+  }
+
   return {
     group: root,
     callouts,
+    soundEmitters,
     update(
       t: number,
       dt: number,
@@ -2606,11 +2746,14 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
     ) {
       for (let i = 0; i < scenarios.length; i++) {
         const sc = scenarios[i]
-        const inRange = !camPos || camPos.distanceTo(sc.boundsSphere.center) <= 220
+        const distToCam = camPos ? camPos.distanceTo(sc.boundsSphere.center) : 0
+        const inRange = !camPos || distToCam <= 220
         const inFrustum = !viewFrustum || viewFrustum.intersectsSphere(sc.boundsSphere)
         const visible = inRange && inFrustum
+        // Keep updating nearby scenarios (<= 95m) even behind the camera so NPC & vehicle 3D voices stay live 360°!
+        const inAudibleRange = !camPos || distToCam <= 95
 
-        if (!visible && sc.initialized) {
+        if (!visible && !inAudibleRange && sc.initialized) {
           if (sc.group) sc.group.visible = false
           continue
         }
@@ -2628,6 +2771,27 @@ export function buildProjectNpcScenarios(): NpcScenariosHandle {
         sc.initialized = true
         if (sc.group) {
           sc.group.visible = visible
+        }
+
+        const list = audiosByScenario[i]
+        for (let j = 0; j < list.length; j++) {
+          const ba = list[j]
+          const extra = ba.stateFn ? ba.stateFn(t) : undefined
+          updateEmitterTransform(
+            ba.emitter,
+            ba.obj.position.x + sx,
+            ba.obj.position.y + ba.yOffset,
+            ba.obj.position.z + sz,
+            dt,
+            {
+              active: extra?.active ?? ba.obj.visible,
+              walking: extra?.walking ?? Boolean(ba.obj.userData._walking),
+              talking: extra?.talking ?? (ba.emitter.kind === 'npc-talk' && ba.obj.visible),
+              kind: extra?.kind,
+              sirenActive: extra?.sirenActive,
+              intensity: extra?.intensity,
+            },
+          )
         }
       }
     },

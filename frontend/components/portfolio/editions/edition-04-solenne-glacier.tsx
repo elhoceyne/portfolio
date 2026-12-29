@@ -32,7 +32,11 @@ import {
 } from 'lucide-react'
 import { ClientBenchmarkShowcase } from '@/components/portfolio/shared/client-benchmark-showcase'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
-import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import {
+  useEditionHref,
+  usePortfolioProfile,
+} from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import {
   PORTFOLIO_NAV_ITEMS,
   getOssEcosystemLabel,
@@ -212,6 +216,7 @@ export function Edition04SolenneGlacier({
 }: PortfolioDesignViewProps) {
   const prefersReducedMotion = useReducedMotion()
   const editionHref = useEditionHref()
+  const profile = usePortfolioProfile()
 
   const [activeIndex, setActiveIndex] = useState<number>(0)
   const [showAllSystems, setShowAllSystems] = useState<boolean>(false)
@@ -1565,68 +1570,88 @@ export function Edition04SolenneGlacier({
 
       {/* Bespoke Glacier Footer */}
       <footer className="relative z-10 border-t border-[#C3D4EA] bg-[#E8F0FA] py-9">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-5 px-4 text-xs text-[#3B5374] sm:flex-row sm:items-center sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-[#0B1F3A]">Souala Elhoussine</span>
-            <span aria-hidden="true">·</span>
-            <span>Algiers &amp; Remote</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono text-[#0C665F]">Edition 04</span>
-          </div>
+        <div className="mx-auto max-w-7xl space-y-5 px-4 text-xs text-[#3B5374] sm:px-6">
+          <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-[#0B1F3A]">{profile.full_name}</span>
+              <span aria-hidden="true">·</span>
+              <span>{profile.location}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-[#0C665F]">Edition 04</span>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
-            {PORTFOLIO_NAV_ITEMS.map((item) =>
-              item.isRoute ? (
-                <Link
-                  key={`footer-${item.href}`}
-                  href={editionHref(item.href)}
-                  className="inline-flex min-h-9 items-center justify-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
-                >
-                  {item.label}
-                </Link>
-              ) : (
+            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+              {PORTFOLIO_NAV_ITEMS.map((item) =>
+                item.isRoute ? (
+                  <Link
+                    key={`footer-${item.href}`}
+                    href={editionHref(item.href)}
+                    className="inline-flex min-h-9 items-center justify-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  >
+                    {item.label}
+                  </Link>
+                ) : (
+                  <a
+                    key={`footer-${item.href}`}
+                    href={item.href}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      if (item.sectionId) {
+                        scrollToSection(item.sectionId, item.href)
+                      }
+                    }}
+                    className="inline-flex min-h-9 items-center justify-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  >
+                    {item.label}
+                  </a>
+                ),
+              )}
+
+              <span aria-hidden="true" className="mx-1 text-[#C3D4EA]">
+                |
+              </span>
+              {profile.email && (
                 <a
-                  key={`footer-${item.href}`}
-                  href={item.href}
-                  onClick={(e) => {
-                    e.preventDefault()
-                    if (item.sectionId) {
-                      scrollToSection(item.sectionId, item.href)
-                    }
-                  }}
-                  className="inline-flex min-h-9 items-center justify-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  href={`mailto:${profile.email}`}
+                  className="inline-flex min-h-9 items-center rounded-md px-2.5 font-medium text-[#0B1F3A] transition-colors hover:bg-[#DAE6F5] hover:text-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
-                  {item.label}
+                  {profile.email}
                 </a>
-              ),
-            )}
-
-            <span aria-hidden="true" className="mx-1 text-[#C3D4EA]">
-              |
-            </span>
-            <a
-              href="mailto:e.souala@esi-sba.dz"
-              className="inline-flex min-h-9 items-center rounded-md px-2.5 font-medium text-[#0B1F3A] transition-colors hover:bg-[#DAE6F5] hover:text-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
-            >
-              e.souala@esi-sba.dz
-            </a>
-            <a
-              href="https://github.com/elhoceyne"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://www.linkedin.com/in/elhoceyne/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
-            >
-              LinkedIn
-            </a>
+              )}
+              {profile.github_url && (
+                <a
+                  href={profile.github_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-9 items-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                >
+                  GitHub
+                </a>
+              )}
+              {profile.linkedin_url && (
+                <a
+                  href={profile.linkedin_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-9 items-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                >
+                  LinkedIn
+                </a>
+              )}
+              {profile.scholar_url && (
+                <a
+                  href={profile.scholar_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-9 items-center rounded-md px-2.5 font-medium text-[#3B5374] transition-colors hover:bg-[#DAE6F5] hover:text-[#0B1F3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                >
+                  Scholar
+                </a>
+              )}
+            </div>
           </div>
+
+          <BmcFooterSupport edition="solenne-glacier" variant="editorial" />
         </div>
       </footer>
     </div>

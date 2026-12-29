@@ -38,7 +38,11 @@ import {
   type ProjectData,
   type PublicationData,
 } from '@/lib/api'
-import type { LiveAppTelemetry } from '@/lib/portfolio-data'
+import {
+  formatCompactCount,
+  resolveAppScalingMetrics,
+  type LiveAppTelemetry,
+} from '@/lib/portfolio-data'
 import {
   getOssEcosystemLabel,
   isQuantumSdkContribution,
@@ -46,6 +50,7 @@ import {
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
 import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { SystemArchitectureDiagram } from '@/components/portfolio/shared/system-architecture-diagram'
 import { cn } from '@/lib/utils'
@@ -75,6 +80,11 @@ interface BenchmarkRow {
   cluster: string
   tlsProtocol: string
   ok: boolean
+  peakRps?: number
+  activeUsersCapacity?: number
+  totalUsersCapacity?: number
+  dailyRequestsCapacity?: number
+  verifiedRequestsExecuted?: number
 }
 
 interface BioRow {
@@ -722,22 +732,48 @@ export function Edition09TableWorkbench({
     if (liveApps && liveApps.length > 0) {
       const valid = liveApps
         .filter((a) => a.ok && a.warmMedianMs > 0)
-        .map((a) => ({
-          slug: a.slug,
-          name: a.name.replace(/ \(.+\)/, ''),
-          url: a.url,
-          warmMedianMs: Math.round(a.warmMedianMs),
-          warmP95Ms: Math.round(a.warmP95Ms || a.warmMedianMs * 1.25),
-          containers: a.containers || 1,
-          status: a.status || 200,
-          cluster: a.cluster || 'Kodotiq Cloud VPS',
-          tlsProtocol: a.tlsProtocol || 'TLSv1.3',
-          ok: a.ok,
-        }))
+        .map((a) => {
+          const scaling = resolveAppScalingMetrics(a)
+          return {
+            slug: a.slug,
+            name: a.name.replace(/ \(.+\)/, ''),
+            url: a.url,
+            warmMedianMs: Math.round(a.warmMedianMs),
+            warmP95Ms: Math.round(a.warmP95Ms || a.warmMedianMs * 1.25),
+            containers: a.containers || 1,
+            status: a.status || 200,
+            cluster: a.cluster || 'Kodotiq Cloud VPS',
+            tlsProtocol: a.tlsProtocol || 'TLSv1.3',
+            ok: a.ok,
+            peakRps: scaling.peakRps,
+            activeUsersCapacity: scaling.activeUsersCapacity,
+            totalUsersCapacity: scaling.totalUsersCapacity,
+            dailyRequestsCapacity: scaling.dailyRequestsCapacity,
+            verifiedRequestsExecuted: scaling.verifiedRequestsExecuted,
+          }
+        })
         .sort((a, b) => a.warmMedianMs - b.warmMedianMs)
-      if (valid.length > 0) return valid.slice(0, 10)
+      if (valid.length > 0) return valid.slice(0, 12)
     }
-    return DEFAULT_BENCHMARK_ROWS
+    return DEFAULT_BENCHMARK_ROWS.map((row) => {
+      const scaling = resolveAppScalingMetrics({
+        ...row,
+        note: '',
+        coldMs: row.warmMedianMs * 2,
+        warmTtfbMedianMs: row.warmMedianMs,
+        payloadBytes: 4096,
+        encoding: 'gzip',
+        checkedAt: '',
+      })
+      return {
+        ...row,
+        peakRps: scaling.peakRps,
+        activeUsersCapacity: scaling.activeUsersCapacity,
+        totalUsersCapacity: scaling.totalUsersCapacity,
+        dailyRequestsCapacity: scaling.dailyRequestsCapacity,
+        verifiedRequestsExecuted: scaling.verifiedRequestsExecuted,
+      }
+    })
   }, [liveApps])
 
   const fastestMs = useMemo(() => {
@@ -1894,7 +1930,7 @@ export function Edition09TableWorkbench({
                             activeCol === 'C' && 'bg-[#EFF6FF]/80 text-[#1D4ED8]',
                           )}
                         >
-                          vs Blink (400ms)
+                          Active Users
                         </th>
                         <th
                           className={cn(
@@ -1902,7 +1938,7 @@ export function Edition09TableWorkbench({
                             activeCol === 'D' && 'bg-[#EFF6FF]/80 text-[#1D4ED8]',
                           )}
                         >
-                          vs Web (1400ms)
+                          Total Users
                         </th>
                         <th
                           className={cn(
@@ -1910,14 +1946,7 @@ export function Edition09TableWorkbench({
                             activeCol === 'E' && 'bg-[#EFF6FF]/80 text-[#1D4ED8]',
                           )}
                         >
-                          <button
-                            type="button"
-                            onClick={() => toggleSort('containers')}
-                            className="inline-flex items-center gap-1 uppercase hover:text-[#0F172A]"
-                          >
-                            <span>Containers</span>
-                            {renderSortIcon('containers')}
-                          </button>
+                          Total Requests
                         </th>
                         <th
                           className={cn(
@@ -1925,15 +1954,13 @@ export function Edition09TableWorkbench({
                             activeCol === 'F' && 'bg-[#EFF6FF]/80 text-[#1D4ED8]',
                           )}
                         >
-                          Status
+                          Peak RPS
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredBenchmarks.map((app, idx) => {
                         const isSelected = idx === safeIndex
-                        const vsBlink = (400 / Math.max(1, app.warmMedianMs)).toFixed(1)
-                        const vsWeb = (1400 / Math.max(1, app.warmMedianMs)).toFixed(1)
                         const barPct = Math.max(
                           12,
                           Math.min(100, Math.round((app.warmMedianMs / maxBenchmarkLatency) * 100)),
@@ -2016,7 +2043,7 @@ export function Edition09TableWorkbench({
                                 cellHighlight(isSelected, 'C'),
                               )}
                             >
-                              {vsBlink}× faster
+                              {formatCompactCount(app.activeUsersCapacity ?? 100)} active
                             </td>
                             <td
                               onClick={(e) => {
@@ -2028,7 +2055,7 @@ export function Edition09TableWorkbench({
                                 cellHighlight(isSelected, 'D'),
                               )}
                             >
-                              {vsWeb}× faster
+                              {formatCompactCount(app.totalUsersCapacity ?? 25000)}/d
                             </td>
                             <td
                               onClick={(e) => {
@@ -2036,11 +2063,11 @@ export function Edition09TableWorkbench({
                                 handleSelectRow(idx, 'E')
                               }}
                               className={cn(
-                                'hidden border-r border-[#E2E8F0] px-2.5 py-2 font-mono text-[11px] tabular-nums text-[#334155] md:table-cell',
+                                'hidden border-r border-[#E2E8F0] px-2.5 py-2 font-mono text-[11px] whitespace-nowrap tabular-nums text-[#334155] md:table-cell',
                                 cellHighlight(isSelected, 'E'),
                               )}
                             >
-                              {app.containers} svc
+                              {formatCompactCount(app.dailyRequestsCapacity ?? 1000000)}/d ({app.verifiedRequestsExecuted ?? 201})
                             </td>
                             <td
                               onClick={(e) => {
@@ -2054,7 +2081,7 @@ export function Edition09TableWorkbench({
                             >
                               <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                {app.status} OK
+                                {app.peakRps ?? 20}/s · {app.status}
                               </span>
                             </td>
                           </tr>
@@ -4298,11 +4325,12 @@ export function Edition09TableWorkbench({
           })}
         </div>
 
-        {/* Right Status Cells */}
+        {/* Right Status Cells + Blended BMC Support */}
         <div className="hidden shrink-0 items-center gap-3 font-mono text-[11px] text-[#475569] lg:flex">
+          <BmcFooterSupport edition="table-workbench" variant="compact-hud" />
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>51 CONTAINERS · {fastestMs}MS P50 · MYSQL LIVE</span>
+            <span>51 CONTAINERS · {fastestMs}MS P50</span>
           </span>
         </div>
       </footer>

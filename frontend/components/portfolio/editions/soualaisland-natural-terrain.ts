@@ -99,48 +99,48 @@ interface MountainPeakSpec {
 }
 
 const MOUNTAIN_PEAKS: readonly MountainPeakSpec[] = [
-  // 1. NORTH-CENTRAL GIANT ISLAND: MOUNT SOUALA ALPINE MASSIF (behind Google AI Datacenter Campus z = -154)
-  { cx: -12, cz: -190, rx: 46, rz: 30, height: 44.0, ridgeFreq: 0.048, cragPower: 1.35 },
-  { cx: 34, cz: -182, rx: 32, rz: 24, height: 34.0, ridgeFreq: 0.055, cragPower: 1.3 },
-  { cx: -58, cz: -176, rx: 30, rz: 24, height: 29.0, ridgeFreq: 0.056, cragPower: 1.25 },
-  { cx: -78, cz: -118, rx: 22, rz: 28, height: 11.5, ridgeFreq: 0.068, cragPower: 1.12 },
+  // 1. NORTH-CENTRAL GIANT ISLAND: MOUNT SOUALA ALPINE MASSIF (behind Google AI Datacenter Campus)
+  { cx: -12, cz: -178, rx: 42, rz: 26, height: 40.0, ridgeFreq: 0.048, cragPower: 1.35 },
+  { cx: 30, cz: -172, rx: 28, rz: 20, height: 31.0, ridgeFreq: 0.055, cragPower: 1.3 },
+  { cx: -54, cz: -166, rx: 26, rz: 20, height: 26.0, ridgeFreq: 0.056, cragPower: 1.25 },
+  { cx: -70, cz: -118, rx: 14, rz: 22, height: 10.5, ridgeFreq: 0.068, cragPower: 1.12 },
 
   // 2. NORTHEAST INDUSTRIAL BACKDROP HILLS (behind NE Industrial Manufacturing Island)
-  { cx: 168, cz: -162, rx: 26, rz: 24, height: 25.0, ridgeFreq: 0.064, cragPower: 1.26 },
-  { cx: 122, cz: -174, rx: 34, rz: 20, height: 22.0, ridgeFreq: 0.062, cragPower: 1.22 },
+  { cx: 154, cz: -148, rx: 20, rz: 20, height: 23.0, ridgeFreq: 0.064, cragPower: 1.26 },
+  { cx: 116, cz: -156, rx: 28, rz: 16, height: 20.0, ridgeFreq: 0.062, cragPower: 1.22 },
 
-  // 3. WEST METROPOLIS: PACIFIC COASTAL MOUNTAINS (behind West CBD x = -284 & Uptown z = -122)
-  { cx: -322, cz: -38, rx: 30, rz: 52, height: 39.0, ridgeFreq: 0.048, cragPower: 1.32 },
-  { cx: -306, cz: -128, rx: 38, rz: 30, height: 32.0, ridgeFreq: 0.054, cragPower: 1.28 },
-  { cx: -222, cz: -154, rx: 46, rz: 24, height: 26.0, ridgeFreq: 0.058, cragPower: 1.22 },
-  { cx: -314, cz: 14, rx: 24, rz: 22, height: 20.0, ridgeFreq: 0.066, cragPower: 1.2 },
+  // 3. WEST METROPOLIS: PACIFIC COASTAL MOUNTAINS (behind West CBD & Uptown)
+  { cx: -286, cz: -34, rx: 22, rz: 44, height: 35.0, ridgeFreq: 0.048, cragPower: 1.32 },
+  { cx: -272, cz: -118, rx: 30, rz: 24, height: 29.0, ridgeFreq: 0.054, cragPower: 1.28 },
+  { cx: -202, cz: -134, rx: 38, rz: 18, height: 24.0, ridgeFreq: 0.058, cragPower: 1.22 },
+  { cx: -284, cz: 10, rx: 20, rz: 18, height: 19.0, ridgeFreq: 0.066, cragPower: 1.2 },
 
-  // 4. SOUTH-WEST NIRO VILLAGE: MEDITERRANEAN MOUNTAINS (behind x = -262, z = 192)
-  { cx: -292, cz: 152, rx: 26, rz: 44, height: 32.0, ridgeFreq: 0.052, cragPower: 1.28 },
-  { cx: -206, cz: 226, rx: 46, rz: 24, height: 27.0, ridgeFreq: 0.058, cragPower: 1.24 },
-  { cx: -136, cz: 214, rx: 26, rz: 22, height: 19.0, ridgeFreq: 0.066, cragPower: 1.18 },
+  // 4. SOUTH-WEST NIRO VILLAGE: MEDITERRANEAN MOUNTAINS
+  { cx: -262, cz: 146, rx: 18, rz: 36, height: 29.0, ridgeFreq: 0.052, cragPower: 1.28 },
+  { cx: -192, cz: 198, rx: 38, rz: 18, height: 24.0, ridgeFreq: 0.058, cragPower: 1.24 },
+  { cx: -130, cz: 194, rx: 22, rz: 18, height: 18.0, ridgeFreq: 0.066, cragPower: 1.18 },
 
-  // 5. SOUTH-EAST BIOTECH & HARBOR: EMERALD HARBOR MOUNTAINS (behind x = 86, z = 206)
-  { cx: 26, cz: 230, rx: 48, rz: 24, height: 33.0, ridgeFreq: 0.052, cragPower: 1.3 },
-  { cx: 106, cz: 168, rx: 24, rz: 38, height: 26.0, ridgeFreq: 0.058, cragPower: 1.25 },
+  // 5. SOUTH-EAST BIOTECH & HARBOR: EMERALD HARBOR MOUNTAINS
+  { cx: 22, cz: 204, rx: 40, rz: 19, height: 29.0, ridgeFreq: 0.052, cragPower: 1.3 },
+  { cx: 90, cz: 158, rx: 18, rz: 32, height: 24.0, ridgeFreq: 0.058, cragPower: 1.25 },
   // Dramatic natural granite sea-stacks rising out of the Southern Fjord flanking the 69m viaduct
   { cx: -86, cz: 135, rx: 11, rz: 10, height: 11.8, ridgeFreq: 0.11, cragPower: 1.4 },
   { cx: -66, cz: 92, rx: 10, rz: 9, height: 10.2, ridgeFreq: 0.12, cragPower: 1.4 },
 
-  // 6. EAST NATIONAL NATURE RESERVE: MOUNT SAKURA & RESERVE PEAKS (behind x = 286, z = ±92)
-  { cx: 318, cz: -28, rx: 32, rz: 52, height: 40.0, ridgeFreq: 0.048, cragPower: 1.32 },
-  { cx: 312, cz: 58, rx: 30, rz: 46, height: 34.0, ridgeFreq: 0.052, cragPower: 1.28 },
-  { cx: 246, cz: -120, rx: 44, rz: 26, height: 28.0, ridgeFreq: 0.056, cragPower: 1.24 },
-  { cx: 238, cz: 122, rx: 44, rz: 26, height: 26.0, ridgeFreq: 0.058, cragPower: 1.22 },
+  // 6. EAST NATIONAL NATURE RESERVE: MOUNT SAKURA & RESERVE PEAKS
+  { cx: 266, cz: -24, rx: 22, rz: 42, height: 35.0, ridgeFreq: 0.048, cragPower: 1.32 },
+  { cx: 264, cz: 46, rx: 22, rz: 38, height: 30.0, ridgeFreq: 0.052, cragPower: 1.28 },
+  { cx: 218, cz: -88, rx: 34, rz: 20, height: 24.0, ridgeFreq: 0.056, cragPower: 1.24 },
+  { cx: 214, cz: 88, rx: 34, rz: 20, height: 22.0, ridgeFreq: 0.058, cragPower: 1.22 },
 ]
 
-// Rolling verdant nature ridges inside the East National Nature Reserve (y ~ 5..12m) framing the Wildlife Lake
+// Rolling verdant nature ridges inside the East National Nature Reserve (y ~ 5..11m) framing the Wildlife Lake at (216, 8)
 const EAST_RESERVE_RIDGES: readonly MountainPeakSpec[] = [
-  { cx: 262, cz: -52, rx: 22, rz: 18, height: 10.6, ridgeFreq: 0.068, cragPower: 1.08 },
-  { cx: 212, cz: -62, rx: 19, rz: 16, height: 8.2, ridgeFreq: 0.072, cragPower: 1.05 },
-  { cx: 266, cz: 54, rx: 22, rz: 18, height: 11.4, ridgeFreq: 0.065, cragPower: 1.08 },
-  { cx: 210, cz: 62, rx: 19, rz: 16, height: 7.6, ridgeFreq: 0.072, cragPower: 1.05 },
-  { cx: 274, cz: 6, rx: 14, rz: 20, height: 6.4, ridgeFreq: 0.075, cragPower: 1.04 },
+  { cx: 240, cz: -40, rx: 18, rz: 15, height: 9.8, ridgeFreq: 0.068, cragPower: 1.08 },
+  { cx: 198, cz: -48, rx: 16, rz: 14, height: 7.8, ridgeFreq: 0.072, cragPower: 1.05 },
+  { cx: 242, cz: 46, rx: 18, rz: 15, height: 10.4, ridgeFreq: 0.065, cragPower: 1.08 },
+  { cx: 196, cz: 52, rx: 16, rz: 14, height: 7.4, ridgeFreq: 0.072, cragPower: 1.05 },
+  { cx: 248, cz: 8, rx: 12, rz: 16, height: 6.2, ridgeFreq: 0.075, cragPower: 1.04 },
 ]
 
 // 6 Giant Islands + Southern Fjord sea-stacks (each rendered as an individually frustum-culled mesh)
@@ -160,11 +160,11 @@ interface IslandRegionBounds {
 const ISLAND_REGIONS: readonly IslandRegionBounds[] = [
   {
     id: 'region-core',
-    minX: -96,
-    maxX: 58,
-    minZ: -232,
-    maxZ: 26,
-    step: 2.15,
+    minX: -82,
+    maxX: 54,
+    minZ: -198,
+    maxZ: 24,
+    step: 2.2,
     style: 'alpine',
     treeCap: 380,
     rockCap: 80,
@@ -173,10 +173,10 @@ const ISLAND_REGIONS: readonly IslandRegionBounds[] = [
   {
     id: 'region-oss',
     minX: 60,
-    maxX: 192,
-    minZ: -196,
+    maxX: 172,
+    minZ: -172,
     maxZ: -20,
-    step: 2.15,
+    step: 2.2,
     style: 'basalt',
     treeCap: 240,
     rockCap: 65,
@@ -184,11 +184,11 @@ const ISLAND_REGIONS: readonly IslandRegionBounds[] = [
   },
   {
     id: 'region-west',
-    minX: -352,
+    minX: -304,
     maxX: -108,
-    minZ: -182,
-    maxZ: 38,
-    step: 2.25,
+    minZ: -152,
+    maxZ: 34,
+    step: 2.3,
     style: 'pacific',
     treeCap: 480,
     rockCap: 95,
@@ -196,11 +196,11 @@ const ISLAND_REGIONS: readonly IslandRegionBounds[] = [
   },
   {
     id: 'region-niro',
-    minX: -316,
+    minX: -278,
     maxX: -100,
     minZ: 88,
-    maxZ: 256,
-    step: 2.25,
+    maxZ: 214,
+    step: 2.3,
     style: 'mediterranean',
     treeCap: 380,
     rockCap: 85,
@@ -208,11 +208,11 @@ const ISLAND_REGIONS: readonly IslandRegionBounds[] = [
   },
   {
     id: 'region-medical',
-    minX: -56,
-    maxX: 128,
+    minX: -52,
+    maxX: 106,
     minZ: 88,
-    maxZ: 258,
-    step: 2.25,
+    maxZ: 222,
+    step: 2.3,
     style: 'emerald',
     treeCap: 360,
     rockCap: 80,
@@ -221,10 +221,10 @@ const ISLAND_REGIONS: readonly IslandRegionBounds[] = [
   {
     id: 'region-garden',
     minX: 114,
-    maxX: 352,
-    minZ: -152,
-    maxZ: 152,
-    step: 2.25,
+    maxX: 286,
+    minZ: -108,
+    maxZ: 108,
+    step: 2.3,
     style: 'sakura',
     treeCap: 560,
     rockCap: 95,
@@ -236,7 +236,7 @@ const ISLAND_REGIONS: readonly IslandRegionBounds[] = [
     maxX: -52,
     minZ: 80,
     maxZ: 148,
-    step: 1.75,
+    step: 1.85,
     style: 'basalt',
     treeCap: 24,
     rockCap: 24,
@@ -296,8 +296,8 @@ function koiRiverDepth(x: number, z: number): number {
 
 // Organic FBM-warped Emerald Freshwater Wildlife Lake inside Giant Island 3 (East National Nature Reserve)
 export function wildlifeLakeMask(x: number, z: number): number {
-  const dx = (x - 234) / 22
-  const dz = (z - 8) / 16
+  const dx = (x - 216) / 18
+  const dz = (z - 8) / 13
   const dRaw = Math.hypot(dx, dz)
   if (dRaw > 1.45) return 0
   const warp =
@@ -310,11 +310,11 @@ export function wildlifeLakeMask(x: number, z: number): number {
 
 // Rolling verdant nature ridges inside the East Reserve around the Wildlife Lake
 function evaluateEastReserveRidge(x: number, z: number, lakeMask: number): number {
-  if (x < 186 || x > 296 || z < -96 || z > 96) return 0
-  const lakeRadial = Math.hypot((x - 234) / 22, (z - 8) / 16)
+  if (x < 176 || x > 274 || z < -86 || z > 86) return 0
+  const lakeRadial = Math.hypot((x - 216) / 18, (z - 8) / 13)
   if (lakeMask > 0.01 || lakeRadial < 1.15) return 0
 
-  const westProtect = smoothstep(188, 204, x)
+  const westProtect = smoothstep(178, 194, x)
   const lakeProtect = smoothstep(1.15, 1.55, lakeRadial)
   const warpLow = (fbm2(x * 0.035 + 2.4, z * 0.035 - 5.1, 3) - 0.5) * 7.5
 
@@ -487,6 +487,41 @@ export function evaluateNaturalTerrainHeight(x: number, z: number): {
   }
 }
 
+// Strict validator for Double-Click Teleportation: allows flat plazas, streets, parks, and gentle sandy shores,
+// while strictly rejecting open ocean, Koi river, Emerald Wildlife Lake water, alpine mountains, ridges, and steep cliffs.
+export function isNaturalTerrainTeleportSafe(x: number, z: number): {
+  ok: boolean
+  y: number
+  reason: 'ok' | 'ocean' | 'water' | 'mountain' | 'slope'
+} {
+  const center = evaluateNaturalTerrainHeight(x, z)
+  if (center.y < -0.18) {
+    return { ok: false, y: center.y, reason: 'ocean' }
+  }
+  if (center.koiMask > 0.16 || center.lakeMask > 0.24) {
+    return { ok: false, y: center.y, reason: 'water' }
+  }
+  if (center.y > 1.85 || center.mountainSignal > 1.15 || center.eastRidgeY > 1.35) {
+    return { ok: false, y: center.y, reason: 'mountain' }
+  }
+  const eps = 0.9
+  const hx1 = evaluateNaturalTerrainHeight(x + eps, z).y
+  const hx0 = evaluateNaturalTerrainHeight(x - eps, z).y
+  const hz1 = evaluateNaturalTerrainHeight(x, z + eps).y
+  const hz0 = evaluateNaturalTerrainHeight(x, z - eps).y
+  if (Math.min(hx1, hx0, hz1, hz0) < -0.32) {
+    return { ok: false, y: center.y, reason: 'ocean' }
+  }
+  if (Math.max(hx1, hx0, hz1, hz0) > 2.1) {
+    return { ok: false, y: center.y, reason: 'mountain' }
+  }
+  const slope = Math.hypot((hx1 - hx0) / (2 * eps), (hz1 - hz0) / (2 * eps))
+  if (slope > 0.34) {
+    return { ok: false, y: center.y, reason: 'slope' }
+  }
+  return { ok: true, y: center.y, reason: 'ok' }
+}
+
 // Fast terrain sampler for player Walk Mode (allows walking right onto sandy beaches, gentle hills & lake shores!)
 function sampleWalkableTerrain(x: number, z: number): { y: number; walkable: boolean } {
   const s = evaluateNaturalTerrainHeight(x, z)
@@ -511,28 +546,31 @@ function sampleWalkableTerrain(x: number, z: number): { y: number; walkable: boo
 // =========================================================================
 // ORGANIC MICRO-GRAIN SURFACE TEXTURE (ADDS TACTILE GRASS/SAND/ROCK DETAIL)
 // =========================================================================
-function createOrganicTerrainGrainTexture(): THREE.CanvasTexture {
+function createOrganicTerrainGrainTexture(size = 512): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 512
+  canvas.width = size
+  canvas.height = size
   const ctx = canvas.getContext('2d')
   if (ctx) {
     ctx.fillStyle = '#EAEAEA'
-    ctx.fillRect(0, 0, 512, 512)
+    ctx.fillRect(0, 0, size, size)
+    const scale = size / 512
+    const speckCount = Math.round(4800 * scale * scale)
+    const blotchCount = Math.round(160 * scale * scale)
     // Subtle multi-scale mineral & foliage organic speckle (multiplied with vertex colors)
-    for (let i = 0; i < 4800; i++) {
-      const rx = (i * 197 + ((i * 31) % 97)) % 512
-      const ry = (i * 353 + ((i * 47) % 89)) % 512
-      const sz = 1 + (i % 4)
+    for (let i = 0; i < speckCount; i++) {
+      const rx = (i * 197 + ((i * 31) % 97)) % size
+      const ry = (i * 353 + ((i * 47) % 89)) % size
+      const sz = 1 + (i % (size <= 256 ? 3 : 4))
       const light = i % 3 === 0
       ctx.fillStyle = light ? 'rgba(255, 255, 255, 0.14)' : 'rgba(40, 48, 42, 0.11)'
       ctx.fillRect(rx, ry, sz, sz)
     }
-    for (let i = 0; i < 160; i++) {
-      const rx = (i * 131) % 512
-      const ry = (i * 227) % 512
-      const rad = 14 + (i % 5) * 10
-      const g = ctx.createRadialGradient(rx, ry, 2, rx, ry, rad)
+    for (let i = 0; i < blotchCount; i++) {
+      const rx = (i * 131) % size
+      const ry = (i * 227) % size
+      const rad = (14 + (i % 5) * 10) * scale
+      const g = ctx.createRadialGradient(rx, ry, Math.max(1, 2 * scale), rx, ry, rad)
       g.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(30,45,35,0.10)')
       g.addColorStop(1, 'rgba(255,255,255,0)')
       ctx.fillStyle = g
@@ -755,7 +793,8 @@ const tmpAuxColor = new THREE.Color()
 // =========================================================================
 // MAIN BUILDER: PER-REGION FRUSTUM-CULLED TERRAIN, WILDLIFE LAKE, FORESTS & WATERFALL
 // =========================================================================
-export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
+export function buildNaturalArchipelagoTerrain(opts?: { compactMobile?: boolean }): NaturalTerrainHandle {
+  const compactMobile = opts?.compactMobile ?? false
   const group = new THREE.Group()
   group.name = 'soualaisland-natural-terrain'
 
@@ -766,7 +805,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
   // Register walkable natural terrain callback so players can walk onto beaches, hills & lake shores
   registerNaturalTerrainSampler(sampleWalkableTerrain)
 
-  const grainTex = createOrganicTerrainGrainTexture()
+  const grainTex = createOrganicTerrainGrainTexture(compactMobile ? 256 : 512)
   disposableTextures.push(grainTex)
 
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -797,8 +836,9 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
     const surfPositions: number[] = []
     const surfIndices: number[] = []
 
-    const cols = Math.ceil((region.maxX - region.minX) / region.step) + 1
-    const rows = Math.ceil((region.maxZ - region.minZ) / region.step) + 1
+    const effectiveStep = compactMobile ? region.step * 1.55 : region.step
+    const cols = Math.ceil((region.maxX - region.minX) / effectiveStep) + 1
+    const rows = Math.ceil((region.maxZ - region.minZ) / effectiveStep) + 1
     const dx = (region.maxX - region.minX) / (cols - 1)
     const dz = (region.maxZ - region.minZ) / (rows - 1)
 
@@ -835,7 +875,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
       let y = gridY[idx]
 
       // Prevent Z-fighting on the 1-cell border where region-oss meets region-garden
-      if (region.id === 'region-oss' && x > 113.5 && z > -152.5) {
+      if (region.id === 'region-oss' && x > 113.5 && z > -108.5) {
         y -= 0.025
       }
 
@@ -877,7 +917,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
         const z0 = region.minZ + r * dz
 
         // Skip quads strictly inside region-garden's overlap zone so region-oss & region-garden never Z-fight
-        if (region.id === 'region-oss' && x0 >= 116.5 && z0 >= -149.5) continue
+        if (region.id === 'region-oss' && x0 >= 114 + dx && z0 >= -108 + dz) continue
 
         const i00 = r * cols + c
         const i10 = r * cols + (c + 1)
@@ -1001,22 +1041,23 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
     walkableMeshes.push(terrainMeshes[i])
   }
 
-  // 2. ADD 8 SCULPTED DISTANT HORIZON MOUNTAIN ISLANDS (RADIUS 420–530m, ONE FRUSTUM-CULLED MESH EACH)
-  const distantMountainIslands: Array<[number, number, number, number, number]> = [
-    // [cx, cz, radiusX, radiusZ, peakHeight] — all positioned at radius ~450–500m in the optical horizon haze
-    [-390, -295, 72, 54, 42],
-    [-155, -425, 64, 46, 36],
-    [185, -415, 66, 48, 38],
-    [395, -280, 74, 56, 44],
-    [465, 65, 58, 66, 34],
-    [365, 335, 68, 54, 38],
-    [-55, 455, 76, 52, 36],
-    [-405, 290, 72, 56, 40],
+  // 2. ADD SCULPTED DISTANT HORIZON MOUNTAIN ISLANDS (RADIUS 330–390m; 6 ON DESKTOP, 3 LOWER-SEG ON COMPACT MOBILE)
+  const allDistantMountainIslands: Array<[number, number, number, number, number]> = [
+    // [cx, cz, radiusX, radiusZ, peakHeight] — compacted to 330–390m radius around the archipelago
+    [-135, -330, 56, 44, 36],
+    [165, -315, 56, 44, 36],
+    [368, -45, 48, 56, 38],
+    [275, 240, 56, 46, 36],
+    [-45, 345, 62, 44, 34],
+    [-365, 68, 48, 44, 36],
   ]
+  const distantMountainIslands = compactMobile
+    ? [allDistantMountainIslands[0], allDistantMountainIslands[2], allDistantMountainIslands[4]]
+    : allDistantMountainIslands
 
   for (let di = 0; di < distantMountainIslands.length; di++) {
     const [cx, cz, rx, rz, maxH] = distantMountainIslands[di]
-    const segs = 16
+    const segs = compactMobile ? 10 : 16
     const hPos: number[] = []
     const hUvs: number[] = []
     const hCols: number[] = []
@@ -1084,16 +1125,16 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
     group.add(horizonMesh)
   }
 
-  // 3. EMERALD FRESHWATER WILDLIFE LAKE SURFACE MESH (Giant Island 3 — East National Nature Reserve)
+  // 3. EMERALD FRESHWATER WILDLIFE LAKE SURFACE MESH (Giant Island 3 — East National Nature Reserve, center 216, 8)
   const lakePos: number[] = []
   const lakeUvs: number[] = []
   const lakeIdx: number[] = []
-  const lakeCols = 32
-  const lakeRows = 24
-  const lakeMinX = 205
-  const lakeMaxX = 263
-  const lakeMinZ = -14
-  const lakeMaxZ = 30
+  const lakeCols = compactMobile ? 20 : 28
+  const lakeRows = compactMobile ? 16 : 22
+  const lakeMinX = 190
+  const lakeMaxX = 242
+  const lakeMinZ = -11
+  const lakeMaxZ = 27
   const ldx = (lakeMaxX - lakeMinX) / lakeCols
   const ldz = (lakeMaxZ - lakeMinZ) / lakeRows
   const lMap = new Int32Array((lakeCols + 1) * (lakeRows + 1)).fill(-1)
@@ -1246,16 +1287,22 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
 
   for (let ri = 0; ri < ISLAND_REGIONS.length; ri++) {
     const reg = ISLAND_REGIONS[ri]
+    const treeCap = compactMobile ? Math.round(reg.treeCap * 0.42) : reg.treeCap
+    const rockCap = compactMobile ? Math.round(reg.rockCap * 0.42) : reg.rockCap
+    const shrubCap = compactMobile ? Math.round(reg.shrubCap * 0.42) : reg.shrubCap
     const spanX = reg.maxX - reg.minX
     const spanZ = reg.maxZ - reg.minZ
-    const areaSamples = Math.min(2800, Math.max(260, Math.floor((spanX * spanZ) / 22)))
+    const areaSamples = Math.min(
+      compactMobile ? 1600 : 2800,
+      Math.max(compactMobile ? 180 : 260, Math.floor((spanX * spanZ) / (compactMobile ? 32 : 22))),
+    )
 
     const trees: TreePlacement[] = []
     const rocks: RockPlacement[] = []
     const shrubs: ShrubPlacement[] = []
 
     for (let s = 0; s < areaSamples; s++) {
-      if (trees.length >= reg.treeCap && rocks.length >= reg.rockCap && shrubs.length >= reg.shrubCap) {
+      if (trees.length >= treeCap && rocks.length >= rockCap && shrubs.length >= shrubCap) {
         break
       }
 
@@ -1266,10 +1313,10 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
       const z = reg.minZ + u2 * spanZ
 
       // Avoid double-scattering where region-oss overlaps region-garden
-      if (reg.id === 'region-oss' && x >= 114 && z >= -152) continue
+      if (reg.id === 'region-oss' && x >= 114 && z >= -108) continue
       if (nearAnyBridge(x, z)) continue
       // Keep Mount Souala Alpine Waterfall chute & plunge pool clear of trees
-      if (Math.hypot(x + 22, z + 163.5) < 10.5) continue
+      if (Math.hypot(x + 22, z + 158.5) < 9.5) continue
 
       const sample = evaluateNaturalTerrainHeight(x, z)
       // Stay out of the Emerald Wildlife Lake & Koi River
@@ -1286,7 +1333,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
 
       // Coastal & Alpine Granite Boulders
       if (
-        rocks.length < reg.rockCap &&
+        rocks.length < rockCap &&
         ((sample.y >= -0.45 && sample.y <= 1.25 && u3 < 0.2) ||
           (sample.y > 14.5 && sample.y < 27.5 && slope > 0.36 && u3 < 0.28))
       ) {
@@ -1307,7 +1354,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
       }
 
       // Lush 3D Mountain, Foothill & Nature Reserve Forests (y in [0.55, 19.8], moderate slope)
-      if (trees.length < reg.treeCap && sample.y >= 0.55 && sample.y <= 19.8 && slope <= 0.68 && u3 < 0.74) {
+      if (trees.length < treeCap && sample.y >= 0.55 && sample.y <= 19.8 && slope <= 0.68 && u3 < 0.74) {
         let kind: TreePlacement['kind'] = 'pine'
         let colorHex = 0x2f7047
         if (reg.style === 'sakura') {
@@ -1344,7 +1391,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
       }
 
       // Coastal Shrubs, Alpine Ferns & Vibrant Wildflower Clusters
-      if (shrubs.length < reg.shrubCap && sample.y >= 0.35 && sample.y <= 15.0 && slope <= 0.58 && u3 > 0.64) {
+      if (shrubs.length < shrubCap && sample.y >= 0.35 && sample.y <= 15.0 && slope <= 0.58 && u3 > 0.64) {
         let colorHex = s % 2 === 0 ? 0x3b8f4d : 0x56b056
         if (reg.style === 'sakura' && s % 3 === 0) {
           colorHex = s % 6 === 0 ? 0xf472b6 : 0xfb7185
@@ -1538,7 +1585,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
     }
   }
 
-  // 6. RELOCATED MOUNT SOUALA ALPINE WATERFALL & TURQUOISE PLUNGE POOL (x = -22.0, z = -170.5..-156.5)
+  // 6. MOUNT SOUALA ALPINE WATERFALL & TURQUOISE PLUNGE POOL (x = -22.0, z = -165.0..-152.0)
   const waterfallGroup = new THREE.Group()
   waterfallGroup.name = 'mount-souala-alpine-waterfall'
   group.add(waterfallGroup)
@@ -1551,9 +1598,9 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
     opacity: 0.82,
     roughness: 0.16,
   })
-  // 6 terrain-hugging cascade segments from z = -170.5 down to z = -156.5 behind the Google AI Datacenter Campus
-  const wfStartZ = -170.5
-  const wfEndZ = -156.5
+  // 6 terrain-hugging cascade segments from z = -165.0 down to z = -152.0 behind the Google AI Datacenter Campus
+  const wfStartZ = -165.0
+  const wfEndZ = -152.0
   const wfSegCount = 6
   const wfStepZ = (wfEndZ - wfStartZ) / wfSegCount
   for (let seg = 0; seg < wfSegCount; seg++) {
@@ -1574,15 +1621,15 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
     waterfallGroup.add(segMesh)
   }
 
-  // Flanking granite boulders framing the relocated Mount Souala waterfall chute
+  // Flanking granite boulders framing the Mount Souala waterfall chute
   const wfRockMat = new THREE.MeshStandardMaterial({ color: 0x526071, roughness: 0.9 })
   for (const [rx, rz, rsc] of [
-    [-24.4, -168.0, 2.4],
-    [-19.6, -167.5, 2.3],
-    [-24.8, -162.8, 2.1],
-    [-19.3, -162.4, 2.0],
-    [-25.3, -157.4, 1.7],
-    [-18.7, -157.6, 1.8],
+    [-24.4, -163.2, 2.2],
+    [-19.6, -162.8, 2.1],
+    [-24.8, -158.2, 2.0],
+    [-19.3, -157.8, 1.9],
+    [-25.2, -153.2, 1.6],
+    [-18.8, -153.4, 1.7],
   ]) {
     const ry = evaluateNaturalTerrainHeight(rx, rz).y
     const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(rsc, 0), wfRockMat)
@@ -1594,7 +1641,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
   }
 
   const plungePool = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 6.0, 0.22, 18), waterfallWaterMat)
-  plungePool.position.set(-22.0, 0.08, -155.2)
+  plungePool.position.set(-22.0, 0.08, -151.0)
   plungePool.frustumCulled = true
   waterfallGroup.add(plungePool)
 
@@ -1605,7 +1652,8 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
   })
   const mistGeo = new THREE.DodecahedronGeometry(0.28, 0)
   const alpineDrops: Array<{ mesh: THREE.Mesh; offsetX: number; speed: number; phase: number }> = []
-  for (let i = 0; i < 24; i++) {
+  const dropCount = compactMobile ? 14 : 24
+  for (let i = 0; i < dropCount; i++) {
     const dm = new THREE.Mesh(mistGeo, mistMat)
     dm.frustumCulled = true
     waterfallGroup.add(dm)
@@ -1617,7 +1665,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
     })
   }
 
-  const waterfallCenter = new THREE.Vector3(-22.0, 6.0, -163.0)
+  const waterfallCenter = new THREE.Vector3(-22.0, 6.0, -158.5)
   const waterfallBounds = new THREE.Sphere(waterfallCenter, 18.0)
 
   const update = (
@@ -1670,7 +1718,7 @@ export function buildNaturalArchipelagoTerrain(): NaturalTerrainHandle {
       for (let i = 0; i < alpineDrops.length; i++) {
         const d = alpineDrops[i]
         const u = (t * d.speed + d.phase) % 1
-        const z = wfStartZ + u * 15.2
+        const z = wfStartZ + u * (wfEndZ - wfStartZ + 1.2)
         const ty = Math.max(0.2, evaluateNaturalTerrainHeight(-22.0, z).y + 0.55)
         d.mesh.position.set(-22.0 + d.offsetX, ty + Math.sin(u * Math.PI) * 0.35, z)
         const sc = 0.65 + u * 1.1

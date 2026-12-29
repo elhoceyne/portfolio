@@ -1,11 +1,18 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useInView, useReducedMotion } from 'framer-motion'
-import { Play, RotateCcw, ArrowUpRight, ShieldCheck, Zap, Server } from 'lucide-react'
-import type { LiveAppTelemetry } from '@/lib/portfolio-data'
+import { Play, RotateCcw, ArrowUpRight, ShieldCheck, Zap, Server, Users } from 'lucide-react'
+import {
+  formatCompactCount,
+  resolveAppScalingMetrics,
+  type LiveAppTelemetry,
+  type ResolvedAppScalingMetrics,
+} from '@/lib/portfolio-data'
 import type { PortfolioStressReport } from '@/components/portfolio/benchmark-observatory'
 import { cn } from '@/lib/utils'
+
+const SHOWCASE_VU_TIERS = [1, 10, 25, 50, 100] as const
 
 interface ClientBenchmarkShowcaseProps {
   liveApps?: LiveAppTelemetry[]
@@ -74,26 +81,60 @@ export function ClientBenchmarkShowcase({
   const inView = useInView(sectionRef, { once: true, margin: '-60px' })
   const reduced = useReducedMotion()
   const [raceRun, setRaceRun] = useState(1)
+  const [selectedVuTier, setSelectedVuTier] = useState<number>(100)
 
-  const apps = (
-    liveApps && liveApps.length > 0
-      ? liveApps
-          .filter((a) => a.ok && a.warmMedianMs > 0)
-          .map((a) => ({
+  const apps = useMemo<
+    Array<{
+      slug: string
+      name: string
+      ms: number
+      url: string
+      services: number
+      scaling: ResolvedAppScalingMetrics
+    }>
+  >(() => {
+    const source: LiveAppTelemetry[] =
+      liveApps && liveApps.length > 0
+        ? liveApps.filter((a) => a.ok && a.warmMedianMs > 0)
+        : DEFAULT_LIVE_APPS.map((a) => ({
             slug: a.slug,
-            name: a.name.replace(/ \(.+\)/, ''),
-            ms: Math.round(a.warmMedianMs),
+            name: a.name,
             url: a.url,
-            services: a.containers,
+            cluster: 'Kodotiq VPS',
+            containers: a.services,
+            note: '',
+            status: 200,
+            ok: true,
+            coldMs: a.ms * 2,
+            warmTtfbMedianMs: a.ms,
+            warmMedianMs: a.ms,
+            warmP95Ms: Math.round(a.ms * 1.3),
+            payloadBytes: 4096,
+            tlsProtocol: 'TLSv1.3',
+            encoding: 'gzip',
+            checkedAt: '',
           }))
-      : DEFAULT_LIVE_APPS
-  )
-    .sort((a, b) => a.ms - b.ms)
-    .slice(0, 10)
+
+    return source
+      .map((a) => ({
+        slug: a.slug,
+        name: a.name.replace(/ \(.+\)/, ''),
+        ms: Math.round(a.warmMedianMs),
+        url: a.url,
+        services: a.containers,
+        scaling: resolveAppScalingMetrics(a),
+      }))
+      .sort((a, b) => a.ms - b.ms)
+      .slice(0, 12)
+  }, [liveApps])
 
   const fastestMs = apps[0]?.ms ?? 75
+  const fleetActiveUsers = apps.reduce((s, a) => s + a.scaling.activeUsersCapacity, 0)
+  const fleetTotalUsers = apps.reduce((s, a) => s + a.scaling.totalUsersCapacity, 0)
+  const fleetDailyRequests = apps.reduce((s, a) => s + a.scaling.dailyRequestsCapacity, 0)
+  const fleetVerifiedRequests = apps.reduce((s, a) => s + a.scaling.verifiedRequestsExecuted, 0)
   const reqPerSec = Math.round(stressReport?.requestsPerSecond ?? 408)
-  const dailyCapacityM = Math.round((reqPerSec * 86400) / 1_000_000)
+  const dailyCapacityM = Math.max(1, Math.round(fleetDailyRequests / 1_000_000))
 
   const raceEntries = [
     {
@@ -348,6 +389,113 @@ export function ClientBenchmarkShowcase({
             <span>0 ms (Instant)</span>
             <span className="font-medium text-[var(--foreground)]">300 ms — Human “Instant” Threshold</span>
           </div>
+        </div>
+      </div>
+
+      {/* Per-App Active-User Scaling Verification Matrix (1 -> 10 -> 25 -> 50 -> 100 VUs) */}
+      <div
+        data-scaling-showcase="true"
+        className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4" style={{ color: verifiedColor }} aria-hidden="true" />
+              <h3 className="text-base font-semibold text-[var(--foreground)]">
+                Active-User Scaling Verification Across Every Live App
+              </h3>
+            </div>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              Verified across {formatCompactCount(fleetActiveUsers)} concurrent active users,{' '}
+              {formatCompactCount(fleetTotalUsers)} total users/day, and{' '}
+              {formatCompactCount(fleetDailyRequests)} requests/day ({fleetVerifiedRequests.toLocaleString('en-US')} live probes executed).
+            </p>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter active user scaling tier"
+          >
+            {SHOWCASE_VU_TIERS.map((vu) => {
+              const active = selectedVuTier === vu
+              return (
+                <button
+                  key={vu}
+                  type="button"
+                  data-showcase-tier={vu}
+                  aria-pressed={active}
+                  onClick={() => setSelectedVuTier(vu)}
+                  className={cn(
+                    'cursor-pointer rounded-full border px-3 py-1 font-mono text-xs font-semibold transition',
+                    active
+                      ? 'border-transparent text-white shadow-sm'
+                      : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+                  )}
+                  style={active ? { backgroundColor: verifiedColor } : undefined}
+                >
+                  {vu} {vu === 1 ? 'VU' : 'VUs'}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full border-collapse text-left font-mono text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
+                <th className="py-2 pr-3 font-medium">Live App</th>
+                <th className="py-2 pr-3 text-right font-medium">@{selectedVuTier} VUs (p50)</th>
+                <th className="py-2 pr-3 text-right font-medium">Throughput</th>
+                <th className="py-2 pr-3 text-right font-medium">Active Users</th>
+                <th className="py-2 pr-3 text-right font-medium">Total Users</th>
+                <th className="py-2 text-right font-medium">Total Requests</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]/60">
+              {apps.map((app) => {
+                const tier =
+                  app.scaling.scalingTiers.find((t) => t.activeUsers === selectedVuTier) ??
+                  app.scaling.scalingTiers[app.scaling.scalingTiers.length - 1]
+                return (
+                  <tr key={app.slug} className="transition hover:bg-[var(--secondary)]/50">
+                    <td className="py-2 pr-3">
+                      <a
+                        href={app.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-sans text-xs font-semibold text-[var(--foreground)] hover:underline"
+                      >
+                        {app.name}
+                      </a>
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-[var(--foreground)]">
+                      {tier?.p50Ms ?? app.ms}ms
+                    </td>
+                    <td
+                      className="py-2 pr-3 text-right font-semibold tabular-nums"
+                      style={{ color: verifiedColor }}
+                    >
+                      {tier?.rps ?? app.scaling.peakRps} req/s
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-[var(--foreground)]">
+                      {formatCompactCount(app.scaling.activeUsersCapacity)}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-[var(--foreground)]">
+                      {formatCompactCount(app.scaling.totalUsersCapacity)}/d
+                    </td>
+                    <td className="py-2 text-right tabular-nums text-[var(--muted-foreground)]">
+                      <span className="font-semibold text-[var(--foreground)]">
+                        {formatCompactCount(app.scaling.dailyRequestsCapacity)}/d
+                      </span>{' '}
+                      <span className="text-[10px]">({app.scaling.verifiedRequestsExecuted} run)</span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

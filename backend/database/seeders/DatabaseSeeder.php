@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use Database\Seeders\EducationSeeder;
 use Database\Seeders\ExperienceSeeder;
+use Database\Seeders\PortfolioProfileSeeder;
 use Database\Seeders\ProjectSeeder;
 use Database\Seeders\PublicationSeeder;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -29,6 +30,7 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->call([
+            PortfolioProfileSeeder::class,
             ExperienceSeeder::class,
             ProjectSeeder::class,
             EducationSeeder::class,

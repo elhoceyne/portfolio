@@ -40,12 +40,14 @@ import {
   Zap,
 } from 'lucide-react'
 import type { ProjectData } from '@/lib/api'
+import { formatCompactCount, resolveAppScalingMetrics } from '@/lib/portfolio-data'
 import {
   getOssEcosystemLabel,
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
 import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { SystemArchitectureDiagram } from '@/components/portfolio/shared/system-architecture-diagram'
 import { cn } from '@/lib/utils'
@@ -391,15 +393,46 @@ export function Edition11LightTableCanvas({
       liveApps && liveApps.length > 0
         ? liveApps
             .filter((a) => a.ok && a.warmMedianMs > 0)
-            .map((a) => ({
+            .map((a) => {
+              const scaling = resolveAppScalingMetrics(a)
+              return {
+                slug: a.slug,
+                name: a.name.replace(/ \(.+\)/, ''),
+                ms: Math.round(a.warmMedianMs),
+                url: a.url,
+                containers: a.containers,
+                activeUsers: scaling.activeUsersCapacity,
+                totalUsers: scaling.totalUsersCapacity,
+                dailyRequests: scaling.dailyRequestsCapacity,
+              }
+            })
+        : DEFAULT_LIVE_APPS.map((a) => {
+            const scaling = resolveAppScalingMetrics({
               slug: a.slug,
-              name: a.name.replace(/ \(.+\)/, ''),
-              ms: Math.round(a.warmMedianMs),
+              name: a.name,
               url: a.url,
+              cluster: 'Kodotiq VPS',
               containers: a.containers,
-            }))
-        : DEFAULT_LIVE_APPS
-    return [...raw].sort((a, b) => a.ms - b.ms).slice(0, 10)
+              note: '',
+              status: 200,
+              ok: true,
+              coldMs: a.ms * 2,
+              warmTtfbMedianMs: a.ms,
+              warmMedianMs: a.ms,
+              warmP95Ms: Math.round(a.ms * 1.3),
+              payloadBytes: 4096,
+              tlsProtocol: 'TLSv1.3',
+              encoding: 'gzip',
+              checkedAt: '',
+            })
+            return {
+              ...a,
+              activeUsers: scaling.activeUsersCapacity,
+              totalUsers: scaling.totalUsersCapacity,
+              dailyRequests: scaling.dailyRequestsCapacity,
+            }
+          })
+    return [...raw].sort((a, b) => a.ms - b.ms).slice(0, 12)
   }, [liveApps])
 
   const fastestMs = benchApps[0]?.ms ?? 75
@@ -1591,6 +1624,9 @@ export function Edition11LightTableCanvas({
                         style={{ width: `${widthPct}%` }}
                       />
                     </div>
+                    <div className="font-mono text-[9px] text-[#8CA2B8]">
+                      {formatCompactCount(app.activeUsers)} active · {formatCompactCount(app.totalUsers)}/d · {formatCompactCount(app.dailyRequests)} req/d
+                    </div>
                   </div>
                 )
               })}
@@ -2255,6 +2291,15 @@ export function Edition11LightTableCanvas({
           }}
         />
       </div>
+
+      {/* Blended Footer-Only Support Strip (bottom-left of light-table) */}
+      <footer
+        data-hud="true"
+        aria-label="Support footer"
+        className="absolute bottom-3 left-3 z-30 hidden rounded-lg border border-[#26374B] bg-[#0D1622]/90 px-2.5 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md sm:block"
+      >
+        <BmcFooterSupport edition="light-table-canvas" variant="compact-hud" />
+      </footer>
     </div>
   )
 }

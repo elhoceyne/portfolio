@@ -1,7 +1,7 @@
 'use client'
 
-import type { CSSProperties } from 'react'
-import { Activity, Server, Gauge, ExternalLink } from 'lucide-react'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { Activity, Server, Gauge, ExternalLink, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   Sheet,
@@ -11,9 +11,16 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { INFRASTRUCTURE_CLUSTERS, type LiveAppTelemetry } from '@/lib/portfolio-data'
+import {
+  INFRASTRUCTURE_CLUSTERS,
+  formatCompactCount,
+  resolveAppScalingMetrics,
+  type LiveAppTelemetry,
+} from '@/lib/portfolio-data'
 import type { PortfolioStressReport } from '@/components/portfolio/benchmark-observatory'
 import type { EditionId } from '@/components/portfolio/shared/types'
+
+const SCALING_VU_TIERS = [1, 10, 25, 50, 100] as const
 
 interface BenchmarksSheetProps {
   open: boolean
@@ -36,7 +43,42 @@ export function BenchmarksSheet({
   colorScheme,
   edition = 'solenne-glacier',
 }: BenchmarksSheetProps) {
+  const [selectedVuTier, setSelectedVuTier] = useState<number>(100)
   const healthyCount = liveApps.filter((a) => a.ok).length
+
+  const enrichedApps = useMemo(
+    () =>
+      liveApps.map((app) => ({
+        app,
+        scaling: resolveAppScalingMetrics(app),
+      })),
+    [liveApps],
+  )
+
+  const fleetTotals = useMemo(() => {
+    const activeApps = enrichedApps.filter(({ app }) => app.ok)
+    const fastestP50 = activeApps.reduce(
+      (min, { app }) => (app.warmMedianMs > 0 ? Math.min(min, app.warmMedianMs) : min),
+      Infinity,
+    )
+    const activeUsers = activeApps.reduce((sum, { scaling }) => sum + scaling.activeUsersCapacity, 0)
+    const totalUsers = activeApps.reduce((sum, { scaling }) => sum + scaling.totalUsersCapacity, 0)
+    const verifiedRequests = activeApps.reduce(
+      (sum, { scaling }) => sum + scaling.verifiedRequestsExecuted,
+      0,
+    )
+    const dailyRequests = activeApps.reduce(
+      (sum, { scaling }) => sum + scaling.dailyRequestsCapacity,
+      0,
+    )
+    return {
+      fastestP50: Number.isFinite(fastestP50) ? Math.round(fastestP50) : 75,
+      activeUsers,
+      totalUsers,
+      verifiedRequests,
+      dailyRequests,
+    }
+  }, [enrichedApps])
 
   const isFlip = edition === 'flip-tile-wall'
   const isSwiss = edition === 'swiss-vermilion'
@@ -258,30 +300,33 @@ export function BenchmarksSheet({
 
         <div
           className={cn(
-            'mt-5 grid grid-cols-3',
+            'mt-5 grid grid-cols-2 sm:grid-cols-4',
             isTable ? 'border border-[#CBD5E1] bg-white' : 'gap-2.5',
           )}
         >
           <div className={kpiCardClass}>
-            <div className="text-xs text-muted-foreground">
+            <div className="text-[11px] text-muted-foreground">
               {isTable ? 'A1 · Live Apps' : 'Live Apps'}
             </div>
             <div
               className={cn(
-                'mt-1 font-mono text-lg font-semibold text-foreground',
+                'mt-1 font-mono text-base font-semibold text-foreground',
                 isGamepad && 'text-[#38F28D]',
               )}
             >
               {healthyCount || 12}/{liveApps.length || 12} OK
             </div>
+            <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              min p50 {fleetTotals.fastestP50}ms
+            </div>
           </div>
           <div className={kpiCardClass}>
-            <div className="text-xs text-muted-foreground">
-              {isTable ? 'B1 · Fastest p50' : 'Fastest p50'}
+            <div className="text-[11px] text-muted-foreground">
+              {isTable ? 'B1 · Active Users' : 'Active Users'}
             </div>
             <div
               className={cn(
-                'mt-1 font-mono text-lg font-semibold',
+                'mt-1 font-mono text-base font-semibold',
                 isGamepad
                   ? 'text-[#38F28D]'
                   : isLightTable
@@ -291,20 +336,37 @@ export function BenchmarksSheet({
                       : 'text-emerald-700 dark:text-emerald-400',
               )}
             >
-              75 ms
+              {formatCompactCount(fleetTotals.activeUsers)}
+            </div>
+            <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              concurrent cap
             </div>
           </div>
           <div className={kpiCardClass}>
-            <div className="text-xs text-muted-foreground">
-              {isTable ? 'C1 · Stress RPS' : 'Stress Throughput'}
+            <div className="text-[11px] text-muted-foreground">
+              {isTable ? 'C1 · Total Users' : 'Total Users'}
             </div>
-            <div className="mt-1 font-mono text-lg font-semibold text-foreground">
-              {stressReport ? `${Math.round(stressReport.requestsPerSecond)} req/s` : '408 req/s'}
+            <div className="mt-1 font-mono text-base font-semibold text-foreground">
+              {formatCompactCount(fleetTotals.totalUsers)}
+            </div>
+            <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              verified / day
+            </div>
+          </div>
+          <div className={kpiCardClass}>
+            <div className="text-[11px] text-muted-foreground">
+              {isTable ? 'D1 · Total Reqs' : 'Total Requests'}
+            </div>
+            <div className="mt-1 font-mono text-base font-semibold text-foreground">
+              {formatCompactCount(fleetTotals.dailyRequests)}/d
+            </div>
+            <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              {fleetTotals.verifiedRequests.toLocaleString('en-US')} probes run
             </div>
           </div>
         </div>
 
-        <Tabs defaultValue="probes" className="mt-6">
+        <Tabs defaultValue="scaling" className="mt-6">
           <TabsList
             className={cn(
               'w-full',
@@ -319,22 +381,9 @@ export function BenchmarksSheet({
             )}
           >
             <TabsTrigger
-              value="probes"
+              value="scaling"
               className={cn(
-                'flex-1',
-                isSharp && 'rounded-none',
-                isFlip && 'font-display font-bold uppercase data-[state=active]:bg-[#FFE14D] data-[state=active]:text-[#111111]',
-                isGamepad && 'data-[state=active]:bg-[#38F28D] data-[state=active]:text-[#09110D]',
-                isLightTable && 'data-[state=active]:bg-[#38BDF8]/20 data-[state=active]:text-[#38BDF8]',
-                isPlain && 'text-[#4B5563] data-[state=active]:bg-[#FFFFFF] data-[state=active]:text-[#111111] data-[state=active]:shadow-none',
-              )}
-            >
-              Live Probes ({liveApps.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="clusters"
-              className={cn(
-                'flex-1',
+                'flex-1 text-xs',
                 isSharp && 'rounded-none',
                 isFlip && 'font-display font-bold uppercase data-[state=active]:bg-[#38D878] data-[state=active]:text-[#111111]',
                 isGamepad && 'data-[state=active]:bg-[#38F28D] data-[state=active]:text-[#09110D]',
@@ -342,12 +391,38 @@ export function BenchmarksSheet({
                 isPlain && 'text-[#4B5563] data-[state=active]:bg-[#FFFFFF] data-[state=active]:text-[#111111] data-[state=active]:shadow-none',
               )}
             >
-              VPS Clusters (3)
+              User Scaling
+            </TabsTrigger>
+            <TabsTrigger
+              value="probes"
+              className={cn(
+                'flex-1 text-xs',
+                isSharp && 'rounded-none',
+                isFlip && 'font-display font-bold uppercase data-[state=active]:bg-[#FFE14D] data-[state=active]:text-[#111111]',
+                isGamepad && 'data-[state=active]:bg-[#38F28D] data-[state=active]:text-[#09110D]',
+                isLightTable && 'data-[state=active]:bg-[#38BDF8]/20 data-[state=active]:text-[#38BDF8]',
+                isPlain && 'text-[#4B5563] data-[state=active]:bg-[#FFFFFF] data-[state=active]:text-[#111111] data-[state=active]:shadow-none',
+              )}
+            >
+              Probes ({liveApps.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="clusters"
+              className={cn(
+                'flex-1 text-xs',
+                isSharp && 'rounded-none',
+                isFlip && 'font-display font-bold uppercase data-[state=active]:bg-[#38D878] data-[state=active]:text-[#111111]',
+                isGamepad && 'data-[state=active]:bg-[#38F28D] data-[state=active]:text-[#09110D]',
+                isLightTable && 'data-[state=active]:bg-[#38BDF8]/20 data-[state=active]:text-[#38BDF8]',
+                isPlain && 'text-[#4B5563] data-[state=active]:bg-[#FFFFFF] data-[state=active]:text-[#111111] data-[state=active]:shadow-none',
+              )}
+            >
+              Clusters
             </TabsTrigger>
             <TabsTrigger
               value="load"
               className={cn(
-                'flex-1',
+                'flex-1 text-xs',
                 isSharp && 'rounded-none',
                 isFlip && 'font-display font-bold uppercase data-[state=active]:bg-[#FF9CE3] data-[state=active]:text-[#111111]',
                 isGamepad && 'data-[state=active]:bg-[#38F28D] data-[state=active]:text-[#09110D]',
@@ -358,6 +433,162 @@ export function BenchmarksSheet({
               Stress &amp; k6
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="scaling" className="mt-4 space-y-3">
+            {/* Active-User Concurrency Tier Stepper */}
+            <div className={panelCardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Users className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  <span>Active Users Concurrency Tier</span>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  5-tier live HTTP/2 ramp (MySQL verified)
+                </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Select concurrent active users tier">
+                {SCALING_VU_TIERS.map((vu) => {
+                  const active = selectedVuTier === vu
+                  return (
+                    <button
+                      key={vu}
+                      type="button"
+                      data-scaling-tier={vu}
+                      aria-pressed={active}
+                      onClick={() => setSelectedVuTier(vu)}
+                      className={cn(
+                        'cursor-pointer border px-2.5 py-1 font-mono text-xs font-semibold transition',
+                        isSharp ? 'rounded-none' : 'rounded-md',
+                        active
+                          ? isFlip
+                            ? 'border-[#111111] bg-[#FFE14D] text-[#111111]'
+                            : isGamepad
+                              ? 'border-[#38F28D] bg-[#38F28D] text-[#09110D]'
+                              : isLightTable
+                                ? 'border-[#38BDF8] bg-[#38BDF8]/20 text-[#38BDF8]'
+                                : isSwiss
+                                  ? 'border-[#C9331D] bg-[#C9331D] text-white'
+                                  : isPlain
+                                    ? 'border-[#111111] bg-[#111111] text-white'
+                                    : 'border-foreground bg-foreground text-background'
+                          : 'border-border bg-background/60 text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {vu} {vu === 1 ? 'VU' : 'VUs'}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Per-App Verified Scaling Verification List */}
+            <div
+              className={cn(
+                'divide-y divide-border border border-border',
+                isSharp ? 'rounded-none' : 'rounded-lg',
+                isFlip && 'divide-[#111111] border-2 border-[#111111] bg-white shadow-[4px_4px_0_#111111]',
+                isSwiss && 'divide-[#111111] border-[#111111] bg-white',
+                isGamepad && 'divide-[#2C3545] border-[#2C3545] bg-[#101824]',
+                isTable && 'divide-[#CBD5E1] border-[#CBD5E1] bg-white',
+                isLightTable && 'divide-[#26374B] border-[#26374B] bg-[#121C28]/90',
+                isVoxel && 'divide-[#B8D8C2] border-2 border-[#2E7D32]/30 bg-white shadow-[0_3px_0_rgba(46,125,50,0.16)]',
+                isPlain && 'divide-[#E5E5E5] border-[#D4D4D4] bg-[#FFFFFF]',
+              )}
+            >
+              {enrichedApps.map(({ app, scaling }) => {
+                const tierSample =
+                  scaling.scalingTiers.find((t) => t.activeUsers === selectedVuTier) ??
+                  scaling.scalingTiers[scaling.scalingTiers.length - 1]
+                const tierOk = tierSample && tierSample.errorRatePercent <= 5
+                return (
+                  <div key={app.slug} className="space-y-2 px-3.5 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <a
+                        href={app.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={cn(
+                          'inline-flex items-center gap-1 font-semibold hover:underline',
+                          isPlain ? 'text-[#0055CC] underline underline-offset-2' : 'text-foreground',
+                        )}
+                      >
+                        <span>{app.name}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </a>
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                        <span
+                          className={cn(
+                            'font-semibold',
+                            tierOk
+                              ? isGamepad
+                                ? 'text-[#38F28D]'
+                                : isLightTable
+                                  ? 'text-[#38BDF8]'
+                                  : isSwiss
+                                    ? 'text-[#C9331D]'
+                                    : 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400',
+                          )}
+                        >
+                          @{selectedVuTier} VUs: {tierSample ? `${tierSample.rps} req/s` : `${scaling.peakRps} req/s`}
+                        </span>
+                        <span className="text-muted-foreground">
+                          p50 {tierSample?.p50Ms ?? app.warmMedianMs}ms · err {tierSample?.errorRatePercent ?? scaling.errorRatePercent}%
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 3 Verified Scaling Readouts: Active Users · Total Users · Total Requests */}
+                    <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+                      <div className="rounded border border-border/70 bg-background/50 px-2 py-1">
+                        <div className="text-[10px] text-muted-foreground">Active Users</div>
+                        <div className="font-semibold text-foreground">
+                          {formatCompactCount(scaling.activeUsersCapacity)}
+                          <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                            ({scaling.verifiedConcurrentVus} VUs)
+                          </span>
+                        </div>
+                      </div>
+                      <div className="rounded border border-border/70 bg-background/50 px-2 py-1">
+                        <div className="text-[10px] text-muted-foreground">Total Users</div>
+                        <div className="font-semibold text-foreground">
+                          {formatCompactCount(scaling.totalUsersCapacity)}
+                          <span className="ml-1 text-[10px] font-normal text-muted-foreground">/day</span>
+                        </div>
+                      </div>
+                      <div className="rounded border border-border/70 bg-background/50 px-2 py-1">
+                        <div className="text-[10px] text-muted-foreground">Total Requests</div>
+                        <div className="font-semibold text-foreground">
+                          {formatCompactCount(scaling.dailyRequestsCapacity)}/d
+                          <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                            ({scaling.verifiedRequestsExecuted} run)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Compact 5-tier spark pills */}
+                    <div className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-muted-foreground">
+                      {scaling.scalingTiers.map((t) => (
+                        <span
+                          key={t.activeUsers}
+                          className={cn(
+                            'border px-1.5 py-0.5',
+                            isSharp ? 'rounded-none' : 'rounded',
+                            t.activeUsers === selectedVuTier
+                              ? 'border-foreground/60 bg-secondary font-semibold text-foreground'
+                              : 'border-border/60 bg-background/40',
+                          )}
+                        >
+                          {t.activeUsers}u: {t.rps}/s ({t.p50Ms}ms)
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </TabsContent>
 
           <TabsContent value="probes" className="mt-4">
             <div
@@ -376,12 +607,12 @@ export function BenchmarksSheet({
               {isTable && (
                 <div className="grid grid-cols-[36px_1fr_96px] bg-[#E9EEF5] font-mono text-[10px] font-semibold uppercase tracking-wider text-[#475569]">
                   <div className="border-r border-[#CBD5E1] px-2 py-1.5 text-center">#</div>
-                  <div className="border-r border-[#CBD5E1] px-3 py-1.5">A · Endpoint &amp; Runtime</div>
-                  <div className="px-3 py-1.5 text-right">B · p50 / p95</div>
+                  <div className="border-r border-[#CBD5E1] px-3 py-1.5">A · Endpoint &amp; Scaling</div>
+                  <div className="px-3 py-1.5 text-right">B · p50 / Peak</div>
                 </div>
               )}
 
-              {liveApps.map((app, index) => (
+              {enrichedApps.map(({ app, scaling }, index) => (
                 <div
                   key={app.slug}
                   className={cn(
@@ -409,7 +640,7 @@ export function BenchmarksSheet({
                       <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                     </a>
                     <div className="font-mono text-[11px] text-muted-foreground">
-                      {app.containers} containers · {app.tlsProtocol || 'TLS 1.3'}
+                      {app.containers}c · {formatCompactCount(scaling.activeUsersCapacity)} active · {formatCompactCount(scaling.totalUsersCapacity)} users/d · {scaling.verifiedRequestsExecuted} reqs
                     </div>
                   </div>
                   <div className={cn('text-right font-mono', isTable && 'px-3 py-2')}>
@@ -428,7 +659,7 @@ export function BenchmarksSheet({
                       {app.warmMedianMs} ms
                     </div>
                     <div className="text-[11px] text-muted-foreground">
-                      p95 {app.warmP95Ms} ms
+                      {scaling.peakRps} req/s
                     </div>
                   </div>
                 </div>

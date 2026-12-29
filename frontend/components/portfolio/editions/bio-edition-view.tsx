@@ -11,7 +11,13 @@ import {
   Compass,
   Cpu,
 } from 'lucide-react'
-import type { EducationData, ExperienceData, PublicationData } from '@/lib/api'
+import type {
+  EducationData,
+  ExperienceData,
+  PortfolioProfileData,
+  PublicationData,
+} from '@/lib/api'
+import { INITIAL_PROFILE } from '@/lib/portfolio-data'
 import {
   getOssEcosystemLabel,
   splitPortfolioTaxonomy,
@@ -27,6 +33,7 @@ import { cn } from '@/lib/utils'
 interface BioEditionViewProps {
   activeStyle: EditionId | 'hub'
   styleQuery?: string | null
+  initialProfile?: PortfolioProfileData | null
   experiences: ExperienceData[]
   educations: EducationData[]
   publications: PublicationData[]
@@ -83,10 +90,12 @@ function VoxelStuds({ accent = '#7BC950' }: { accent?: string }) {
 export function BioEditionView({
   activeStyle,
   styleQuery = null,
+  initialProfile = null,
   experiences,
   educations,
   publications,
 }: BioEditionViewProps) {
+  const profile = { ...INITIAL_PROFILE, ...(initialProfile ?? {}) }
   const preset = EDITION_PAGE_PRESETS[activeStyle] ?? EDITION_PAGE_PRESETS.hub
   const { openSource, researchPapers, researchCredentials } = splitPortfolioTaxonomy(publications)
   const researchEntries = [...researchPapers, ...researchCredentials]
@@ -99,85 +108,141 @@ export function BioEditionView({
   if (activeStyle === 'plain-minimal') {
     const linkClass = 'text-[#0055CC] underline underline-offset-2 hover:text-[#003388]'
     return (
-      <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
-        <article className="mx-auto max-w-[720px] px-5 py-10 sm:py-12">
+      <EditionPageFrame
+        activeStyle={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={profile}
+      >
+        <article className="mx-auto max-w-[700px] px-5 py-10 sm:py-12">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <Link href={homeHref} className={linkClass}>
-              ← Back to portfolio
+              ← Portfolio
             </Link>
             <Link href={blogsHref} className={linkClass}>
-              Writing (/blogs)
+              Writing
             </Link>
           </div>
 
           <header className="mt-5">
             <h1 className="text-2xl font-bold tracking-tight text-[#111111]">
-              Souala Elhoussine — Bio &amp; Curriculum Vitae
+              {profile.full_name}
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-[#222222]">{BIO_SUBTITLE}</p>
-            <p className="mt-3 text-sm leading-relaxed text-[#222222]">{BIO_PARAGRAPH_1}</p>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#222222]">{BIO_PARAGRAPH_2}</p>
+            <p className="mt-2 text-sm leading-relaxed text-[#222222]">{profile.headline}</p>
           </header>
 
-          <hr className="my-8 border-0 border-t border-[#E5E5E5]" />
-
-          <section aria-labelledby="bio-experience">
-            <h2 id="bio-experience" className="text-lg font-bold tracking-tight text-[#111111]">
-              Work Experience ({experiences.length})
-            </h2>
-            <ul className="mt-3 space-y-3 text-sm leading-relaxed text-[#222222]">
-              {experiences.map((exp) => (
-                <li key={exp.id}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span>
-                      <strong className="font-semibold text-[#111111]">{exp.title}</strong> @{' '}
-                      {exp.company}
-                    </span>
-                    <span className="font-mono text-xs text-[#555555]">
-                      {exp.start} — {exp.end ?? 'Present'}
-                    </span>
-                  </div>
-                  {exp.highlight && (
-                    <p className="mt-0.5 text-xs text-[#444444]">{exp.highlight}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <hr className="my-8 border-0 border-t border-[#E5E5E5]" />
+          <hr className="my-7 border-0 border-t border-[#E5E5E5]" />
 
           <section aria-labelledby="bio-education">
             <h2 id="bio-education" className="text-lg font-bold tracking-tight text-[#111111]">
-              Education ({educations.length})
+              Education
             </h2>
-            <ul className="mt-3 space-y-3 text-sm leading-relaxed text-[#222222]">
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[#222222]">
               {educations.map((edu) => (
-                <li key={edu.id}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span>
-                      <strong className="font-semibold text-[#111111]">{edu.title}</strong> @{' '}
-                      {edu.institution}
-                    </span>
-                    <span className="font-mono text-xs text-[#555555]">
-                      {edu.start.slice(0, 4)}–{edu.end.slice(0, 4)}
-                    </span>
-                  </div>
-                  {edu.thesis && (
-                    <p className="mt-0.5 text-xs text-[#444444]">{edu.thesis}</p>
+                <li
+                  key={edu.id}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+                >
+                  <span>
+                    <strong className="font-semibold text-[#111111]">{edu.title}</strong> —{' '}
+                    {edu.institution}
+                  </span>
+                  <span className="font-mono text-xs text-[#555555]">
+                    {edu.start.slice(0, 4)}–{edu.end.slice(0, 4)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <hr className="my-7 border-0 border-t border-[#E5E5E5]" />
+
+          <section aria-labelledby="bio-experience">
+            <h2 id="bio-experience" className="text-lg font-bold tracking-tight text-[#111111]">
+              Experience
+            </h2>
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[#222222]">
+              {experiences.map((exp) => (
+                <li
+                  key={exp.id}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+                >
+                  <span>
+                    <strong className="font-semibold text-[#111111]">{exp.title}</strong> —{' '}
+                    {exp.company}
+                  </span>
+                  <span className="font-mono text-xs text-[#555555]">
+                    {exp.start} — {exp.end ?? 'Present'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <hr className="my-7 border-0 border-t border-[#E5E5E5]" />
+
+          <section aria-labelledby="bio-papers">
+            <h2 id="bio-papers" className="text-lg font-bold tracking-tight text-[#111111]">
+              Papers
+            </h2>
+            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#222222]">
+              {researchPapers.map((item) => (
+                <li key={item.id}>
+                  {item.link ? (
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`font-medium ${linkClass}`}
+                    >
+                      {item.title}
+                    </a>
+                  ) : (
+                    <span className="font-medium text-[#111111]">{item.title}</span>
+                  )}
+                  {item.status && (
+                    <span className="ml-2 font-mono text-xs text-[#555555]">({item.status})</span>
                   )}
                 </li>
               ))}
             </ul>
           </section>
 
-          <hr className="my-8 border-0 border-t border-[#E5E5E5]" />
+          <hr className="my-7 border-0 border-t border-[#E5E5E5]" />
+
+          <section aria-labelledby="bio-credentials">
+            <h2 id="bio-credentials" className="text-lg font-bold tracking-tight text-[#111111]">
+              Credentials
+            </h2>
+            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#222222]">
+              {researchCredentials.map((item) => (
+                <li key={item.id}>
+                  {item.link ? (
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`font-medium ${linkClass}`}
+                    >
+                      {item.title}
+                    </a>
+                  ) : (
+                    <span className="font-medium text-[#111111]">{item.title}</span>
+                  )}
+                  {item.status && (
+                    <span className="ml-2 font-mono text-xs text-[#555555]">({item.status})</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <hr className="my-7 border-0 border-t border-[#E5E5E5]" />
 
           <section aria-labelledby="bio-oss">
             <h2 id="bio-oss" className="text-lg font-bold tracking-tight text-[#111111]">
-              Open-Source Contributions ({openSource.length})
+              Open Source Contributions
             </h2>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#222222]">
+            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#222222]">
               {openSource.map((item) => (
                 <li key={item.id}>
                   {item.link ? (
@@ -196,40 +261,6 @@ export function BioEditionView({
                     [{getOssEcosystemLabel(item)}
                     {item.status ? ` · ${item.status}` : ''}]
                   </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <hr className="my-8 border-0 border-t border-[#E5E5E5]" />
-
-          <section aria-labelledby="bio-research">
-            <h2 id="bio-research" className="text-lg font-bold tracking-tight text-[#111111]">
-              Research &amp; Credentials ({researchEntries.length})
-            </h2>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#222222]">
-              {researchEntries.map((item) => (
-                <li key={item.id}>
-                  {item.link ? (
-                    <a
-                      href={item.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`font-medium ${linkClass}`}
-                    >
-                      {item.title}
-                    </a>
-                  ) : (
-                    <span className="font-medium text-[#111111]">{item.title}</span>
-                  )}
-                  {item.status && (
-                    <span className="ml-2 font-mono text-xs text-[#555555]">({item.status})</span>
-                  )}
-                  {item.metrics?.[0]?.value && (
-                    <span className="ml-2 font-mono text-xs text-[#444444]">
-                      [{item.metrics[0].value}]
-                    </span>
-                  )}
                 </li>
               ))}
             </ul>

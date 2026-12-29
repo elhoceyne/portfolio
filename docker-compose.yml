@@ -5,12 +5,23 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+        - BACKEND_INTERNAL_URL=${BACKEND_INTERNAL_URL:-http://backend:80/api}
+        - PORTFOLIO_STYLE=${PORTFOLIO_STYLE:-12}
+        - NEXT_PUBLIC_PORTFOLIO_STYLE=${NEXT_PUBLIC_PORTFOLIO_STYLE:-${PORTFOLIO_STYLE:-12}}
     container_name: ${PROJECT_NAME}-frontend
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      - PORTFOLIO_STYLE=${PORTFOLIO_STYLE:-12}
+      - NEXT_PUBLIC_PORTFOLIO_STYLE=${NEXT_PUBLIC_PORTFOLIO_STYLE:-${PORTFOLIO_STYLE:-12}}
+      - BACKEND_INTERNAL_URL=${BACKEND_INTERNAL_URL:-http://backend:80/api}
+      - HOSTNAME=0.0.0.0
+      - PORT=3000
     ports:
       - 3000
+    depends_on:
+      - backend
     labels:
       - traefik.enable=true
       - traefik.http.routers.frontend-app.rule=Host(`${FRONTEND_DOMAIN}`)
@@ -65,4 +76,3 @@ volumes:
   app_storage:
   caddy_data:
   caddy_config:
-

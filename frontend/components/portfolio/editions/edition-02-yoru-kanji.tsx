@@ -36,7 +36,11 @@ import {
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
-import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import {
+  useEditionHref,
+  usePortfolioProfile,
+} from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { ClientBenchmarkShowcase } from '@/components/portfolio/shared/client-benchmark-showcase'
 import {
@@ -660,6 +664,7 @@ export function Edition02YoruKanji({
   onOpenBenchmarks,
 }: PortfolioDesignViewProps) {
   const editionHref = useEditionHref()
+  const profile = usePortfolioProfile()
   const prefersReducedMotion = useReducedMotion()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
@@ -1944,33 +1949,40 @@ export function Edition02YoruKanji({
           {/* Bespoke Right Edge Contact Links inside xl+ footer rail */}
           <footer
             aria-label="Contact links"
-            className="mt-1.5 flex items-center justify-center gap-1 text-[11px] text-[#98A7C4] xl:mt-0 xl:justify-end"
+            className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-[#98A7C4] xl:mt-0 xl:justify-end"
           >
             <span className="mr-2 font-editorial text-xs text-[#F5F2EB] xl:hidden">
-              Souala Elhoussine · Algiers
+              {profile.full_name}
             </span>
-            <a
-              href="mailto:e.souala@esi-sba.dz"
-              className="inline-flex min-h-8 min-w-[32px] items-center rounded-md px-2 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-            >
-              Email
-            </a>
-            <a
-              href="https://github.com/elhoceyne"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-8 min-w-[32px] items-center rounded-md px-2 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://www.linkedin.com/in/elhoceyne/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-8 min-w-[32px] items-center rounded-md px-2 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-            >
-              LinkedIn
-            </a>
+            {profile.email && (
+              <a
+                href={`mailto:${profile.email}`}
+                className="inline-flex min-h-8 min-w-[32px] items-center rounded-md px-2 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+              >
+                Email
+              </a>
+            )}
+            {profile.github_url && (
+              <a
+                href={profile.github_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-8 min-w-[32px] items-center rounded-md px-2 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+              >
+                GitHub
+              </a>
+            )}
+            {profile.linkedin_url && (
+              <a
+                href={profile.linkedin_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-8 min-w-[32px] items-center rounded-md px-2 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+              >
+                LinkedIn
+              </a>
+            )}
+            <BmcFooterSupport edition="yoru-kanji" variant="compact-hud" />
           </footer>
         </div>
       </div>
@@ -2094,50 +2106,70 @@ export function Edition02YoruKanji({
                 'linear-gradient(90deg, rgba(217,174,95,0) 0%, rgba(217,174,95,0.34) 50%, rgba(217,174,95,0) 100%)',
             }}
           />
-          <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-3 px-4 text-xs text-[#98A7C4] sm:flex-row sm:items-center sm:px-6">
-            <div className="flex items-center gap-2">
-              <span className="font-editorial text-base text-[#F5F2EB]">Souala Elhoussine</span>
-              <span aria-hidden="true" className="text-[#D9AE5F]/65">
-                ·
-              </span>
-              <span>Algiers &amp; Remote</span>
+          <div className="mx-auto max-w-4xl space-y-4 px-4 text-xs text-[#98A7C4] sm:px-6">
+            <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-2">
+                <span className="font-editorial text-base text-[#F5F2EB]">{profile.full_name}</span>
+                <span aria-hidden="true" className="text-[#D9AE5F]/65">
+                  ·
+                </span>
+                <span>{profile.location}</span>
+              </div>
+              <div className="-mx-2 flex flex-wrap items-center gap-1">
+                {profile.email && (
+                  <a
+                    href={`mailto:${profile.email}`}
+                    className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+                  >
+                    {profile.email}
+                  </a>
+                )}
+                {profile.github_url && (
+                  <a
+                    href={profile.github_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+                  >
+                    GitHub
+                  </a>
+                )}
+                {profile.linkedin_url && (
+                  <a
+                    href={profile.linkedin_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+                  >
+                    LinkedIn
+                  </a>
+                )}
+                {profile.scholar_url && (
+                  <a
+                    href={profile.scholar_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+                  >
+                    Scholar
+                  </a>
+                )}
+                <Link
+                  href={editionHref('/blogs')}
+                  className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+                >
+                  Blogs
+                </Link>
+                <Link
+                  href={editionHref('/bio')}
+                  className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
+                >
+                  Bio
+                </Link>
+              </div>
             </div>
-            <div className="-mx-2 flex flex-wrap items-center gap-1">
-              <a
-                href="mailto:e.souala@esi-sba.dz"
-                className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-              >
-                e.souala@esi-sba.dz
-              </a>
-              <a
-                href="https://github.com/elhoceyne"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-              >
-                GitHub
-              </a>
-              <a
-                href="https://www.linkedin.com/in/elhoceyne/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-              >
-                LinkedIn
-              </a>
-              <Link
-                href={editionHref('/blogs')}
-                className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-              >
-                Blogs
-              </Link>
-              <Link
-                href={editionHref('/bio')}
-                className="inline-flex min-h-9 min-w-[44px] items-center justify-center rounded-md px-2.5 transition-colors hover:text-[#D9AE5F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9AE5F]"
-              >
-                Bio
-              </Link>
-            </div>
+
+            <BmcFooterSupport edition="yoru-kanji" variant="editorial" />
           </div>
         </footer>
       </div>

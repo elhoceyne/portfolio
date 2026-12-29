@@ -16,7 +16,13 @@ import {
   Compass,
   Cpu,
 } from 'lucide-react'
-import { blogApi, tagApi, type BlogData, type TagData } from '@/lib/api'
+import {
+  blogApi,
+  tagApi,
+  type BlogData,
+  type PortfolioProfileData,
+  type TagData,
+} from '@/lib/api'
 import { withStyleQuery, type EditionId } from '@/components/portfolio/shared/types'
 import {
   EDITION_PAGE_PRESETS,
@@ -28,6 +34,7 @@ import { cn } from '@/lib/utils'
 interface BlogsEditionViewProps {
   activeStyle: EditionId | 'hub'
   styleQuery?: string | null
+  initialProfile?: PortfolioProfileData | null
 }
 
 function BlueprintCrosshairs() {
@@ -71,7 +78,11 @@ function VoxelStuds() {
   )
 }
 
-export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditionViewProps) {
+export function BlogsEditionView({
+  activeStyle,
+  styleQuery = null,
+  initialProfile = null,
+}: BlogsEditionViewProps) {
   const preset = EDITION_PAGE_PRESETS[activeStyle] ?? EDITION_PAGE_PRESETS.hub
   const [blogs, setBlogs] = useState<BlogData[]>([])
   const [tags, setTags] = useState<TagData[]>([])
@@ -108,7 +119,11 @@ export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditio
   if (activeStyle === 'plain-minimal') {
     const linkClass = 'text-[#0055CC] underline underline-offset-2 hover:text-[#003388]'
     return (
-      <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
+      <EditionPageFrame
+        activeStyle={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={initialProfile}
+      >
         <main className="mx-auto max-w-[720px] px-5 py-10 sm:py-12">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <Link href={homeHref} className={linkClass}>
@@ -120,13 +135,7 @@ export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditio
           </div>
 
           <header className="mt-5">
-            <h1 className="text-2xl font-bold tracking-tight text-[#111111]">
-              Writing &amp; Engineering Notes
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-[#444444]">
-              Architecture notes, production benchmarks, open-source patches, and quantum computing
-              research.
-            </p>
+            <h1 className="text-2xl font-bold tracking-tight text-[#111111]">Writing</h1>
           </header>
 
           <div className="mt-5 space-y-3">
@@ -242,7 +251,11 @@ export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditio
      ===================================================================== */
   if (activeStyle === 'gamepad-console') {
     return (
-      <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
+      <EditionPageFrame
+        activeStyle={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={initialProfile}
+      >
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
           <div className="rounded-2xl border-4 border-[#0A0E14] bg-[#0B1017] p-5 text-[#F1F5F9] shadow-[0_14px_40px_rgba(0,0,0,0.55)] sm:p-7">
             {/* Top Cartridge Bar */}
@@ -451,7 +464,11 @@ export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditio
      ===================================================================== */
   if (activeStyle === 'table-workbench') {
     return (
-      <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
+      <EditionPageFrame
+        activeStyle={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={initialProfile}
+      >
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
           <div className="border border-[#CBD5E1] bg-white shadow-xs">
             {/* Formula Bar */}
@@ -654,7 +671,11 @@ export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditio
   if (activeStyle === 'flip-tile-wall') {
     const stripColors = ['#FFE14D', '#38D878', '#6A9BFF', '#FF9CE3']
     return (
-      <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
+      <EditionPageFrame
+        activeStyle={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={initialProfile}
+      >
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <Link
@@ -862,7 +883,11 @@ export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditio
      ===================================================================== */
   if (activeStyle === 'geminisland-voxel') {
     return (
-      <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
+      <EditionPageFrame
+        activeStyle={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={initialProfile}
+      >
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
           {/* 3D Voxel Island Portal Banner */}
           <div className="mb-8 flex flex-col items-start justify-between gap-4 rounded-2xl border-2 border-[#2E7D32]/40 bg-gradient-to-r from-[#DCF0E2] via-[#F4E7C5]/80 to-[#DCF0E2] p-5 shadow-[0_5px_0_rgba(46,125,50,0.2)] sm:flex-row sm:items-center">
@@ -1058,7 +1083,11 @@ export function BlogsEditionView({ activeStyle, styleQuery = null }: BlogsEditio
      ===================================================================== */
   if (activeStyle === 'light-table-canvas') {
     return (
-      <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
+      <EditionPageFrame
+        activeStyle={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={initialProfile}
+      >
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
             <Link
@@ -1510,12 +1539,14 @@ interface BlogDetailEditionViewProps {
   slug: string
   activeStyle: EditionId | 'hub'
   styleQuery?: string | null
+  initialProfile?: PortfolioProfileData | null
 }
 
 export function BlogDetailEditionView({
   slug,
   activeStyle,
   styleQuery = null,
+  initialProfile = null,
 }: BlogDetailEditionViewProps) {
   const preset = EDITION_PAGE_PRESETS[activeStyle] ?? EDITION_PAGE_PRESETS.hub
   const [blog, setBlog] = useState<BlogData | null>(null)
@@ -1558,7 +1589,11 @@ export function BlogDetailEditionView({
   )
 
   return (
-    <EditionPageFrame activeStyle={activeStyle} styleQuery={styleQuery}>
+    <EditionPageFrame
+      activeStyle={activeStyle}
+      styleQuery={styleQuery}
+      initialProfile={initialProfile}
+    >
       <div className={containerClass}>
         <div className={wrapperClass}>
           {isLightTable && <BlueprintCrosshairs />}

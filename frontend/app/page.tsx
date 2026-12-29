@@ -1,41 +1,34 @@
 import { EditionShell } from '@/components/portfolio/editions/edition-shell'
-import type { LiveAppTelemetry } from '@/lib/portfolio-data'
-import type { PortfolioStressReport } from '@/components/portfolio/benchmark-observatory'
 import {
-  fetchLiveOverviewSafe,
-  readJsonSafe,
-  resolveServerEdition,
-} from '@/lib/server-edition'
+  INITIAL_EDUCATIONS,
+  INITIAL_EXPERIENCES,
+  INITIAL_PROJECTS,
+  INITIAL_PUBLICATIONS,
+} from '@/lib/portfolio-data'
+import {
+  INITIAL_LIVE_APPS,
+  INITIAL_STRESS_REPORT,
+  INITIAL_TELEMETRY_CHECKED_AT,
+} from '@/lib/static-benchmarks'
+import { fetchLiveProfileSafe, resolveServerEdition } from '@/lib/server-edition'
 
 export const dynamic = 'force-dynamic'
 
-export default async function HomePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ style?: string }>
-}) {
-  const [params, telemetryFile, stressFile, overview] = await Promise.all([
-    searchParams,
-    readJsonSafe<{ generatedAt?: string; apps?: LiveAppTelemetry[] }>(
-      'public/benchmarks/live-telemetry.json',
-    ),
-    readJsonSafe<PortfolioStressReport>('public/benchmarks/portfolio-stress.json'),
-    fetchLiveOverviewSafe(),
-  ])
-
-  const activeStyle = resolveServerEdition(params?.style)
+export default async function HomePage() {
+  const profile = await fetchLiveProfileSafe()
+  const activeStyle = resolveServerEdition()
 
   return (
     <EditionShell
       activeStyle={activeStyle}
-      styleQuery={params?.style ?? null}
-      initialProjects={overview.projects}
-      initialExperiences={overview.experiences}
-      initialEducations={overview.educations}
-      initialPublications={overview.publications}
-      initialLiveApps={telemetryFile?.apps ?? []}
-      initialStressReport={stressFile}
-      telemetryCheckedAt={telemetryFile?.generatedAt}
+      initialProfile={profile}
+      initialProjects={INITIAL_PROJECTS}
+      initialExperiences={INITIAL_EXPERIENCES}
+      initialEducations={INITIAL_EDUCATIONS}
+      initialPublications={INITIAL_PUBLICATIONS}
+      initialLiveApps={INITIAL_LIVE_APPS}
+      initialStressReport={INITIAL_STRESS_REPORT}
+      telemetryCheckedAt={INITIAL_TELEMETRY_CHECKED_AT}
     />
   )
 }

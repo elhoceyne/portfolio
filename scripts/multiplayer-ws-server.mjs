@@ -17,6 +17,12 @@ const BLOCKS_FILE = path.resolve(
   'soualaisland-blocks.json',
 )
 const MAX_BLOCKS = 500
+const WORLD_MIN_X = -310
+const WORLD_MAX_X = 295
+const WORLD_MIN_Y = -0.5
+const WORLD_MAX_Y = 20
+const WORLD_MIN_Z = -210
+const WORLD_MAX_Z = 235
 const ALLOWED_HATS = new Set(['visor', 'hardhat', 'gradcap', 'halo', 'crown'])
 const ALLOWED_EMOTES = new Set(['👋', '⚡', '🔥', '⚛️', '🚀'])
 const DEFAULT_COLORS = ['#2563EB', '#10B981', '#F97316', '#8B5CF6', '#EC4899', '#06B6D4', '#EAB308']
@@ -147,6 +153,7 @@ wss.on('connection', (ws) => {
     emoteTs: 0,
     chat: '',
     chatTs: 0,
+    lastEchoAt: 0,
     lastSeen: Date.now(),
   }
 
@@ -197,9 +204,18 @@ wss.on('connection', (ws) => {
     current.lastSeen = Date.now()
 
     if (msg.type === 'move') {
-      const x = typeof msg.x === 'number' && Number.isFinite(msg.x) ? clamp(msg.x, -150, 140) : current.x
-      const y = typeof msg.y === 'number' && Number.isFinite(msg.y) ? clamp(msg.y, 0, 16) : current.y
-      const z = typeof msg.z === 'number' && Number.isFinite(msg.z) ? clamp(msg.z, -84, 132) : current.z
+      const x =
+        typeof msg.x === 'number' && Number.isFinite(msg.x)
+          ? clamp(msg.x, WORLD_MIN_X, WORLD_MAX_X)
+          : current.x
+      const y =
+        typeof msg.y === 'number' && Number.isFinite(msg.y)
+          ? clamp(msg.y, WORLD_MIN_Y, WORLD_MAX_Y)
+          : current.y
+      const z =
+        typeof msg.z === 'number' && Number.isFinite(msg.z)
+          ? clamp(msg.z, WORLD_MIN_Z, WORLD_MAX_Z)
+          : current.z
       const rotY =
         typeof msg.rotY === 'number' && Number.isFinite(msg.rotY) ? msg.rotY : current.rotY
       const walking = Boolean(msg.walking)
@@ -258,13 +274,13 @@ wss.on('connection', (ws) => {
           }
         }
         if (typeof msg.x === 'number' && Number.isFinite(msg.x)) {
-          current.x = Number(clamp(msg.x, -150, 140).toFixed(3))
+          current.x = Number(clamp(msg.x, WORLD_MIN_X, WORLD_MAX_X).toFixed(3))
         }
         if (typeof msg.y === 'number' && Number.isFinite(msg.y)) {
-          current.y = Number(clamp(msg.y, 0, 16).toFixed(3))
+          current.y = Number(clamp(msg.y, WORLD_MIN_Y, WORLD_MAX_Y).toFixed(3))
         }
         if (typeof msg.z === 'number' && Number.isFinite(msg.z)) {
-          current.z = Number(clamp(msg.z, -84, 132).toFixed(3))
+          current.z = Number(clamp(msg.z, WORLD_MIN_Z, WORLD_MAX_Z).toFixed(3))
         }
         if (typeof msg.rotY === 'number' && Number.isFinite(msg.rotY)) {
           current.rotY = Number(msg.rotY.toFixed(3))
@@ -275,10 +291,10 @@ wss.on('connection', (ws) => {
       } else {
         current.seatId = null
         if (typeof msg.x === 'number' && Number.isFinite(msg.x)) {
-          current.x = Number(clamp(msg.x, -150, 140).toFixed(3))
+          current.x = Number(clamp(msg.x, WORLD_MIN_X, WORLD_MAX_X).toFixed(3))
         }
         if (typeof msg.z === 'number' && Number.isFinite(msg.z)) {
-          current.z = Number(clamp(msg.z, -84, 132).toFixed(3))
+          current.z = Number(clamp(msg.z, WORLD_MIN_Z, WORLD_MAX_Z).toFixed(3))
         }
         current.y = 0
       }
@@ -385,6 +401,36 @@ wss.on('connection', (ws) => {
         jacketColor,
         hat,
       })
+      return
+    }
+
+    if (msg.type === 'echo') {
+      const now = Date.now()
+      if (now - (current.lastEchoAt || 0) < 220) return
+      current.lastEchoAt = now
+      const ex =
+        typeof msg.x === 'number' && Number.isFinite(msg.x)
+          ? Number(clamp(msg.x, WORLD_MIN_X, WORLD_MAX_X).toFixed(2))
+          : current.x
+      const ey =
+        typeof msg.y === 'number' && Number.isFinite(msg.y)
+          ? Number(clamp(msg.y, WORLD_MIN_Y, WORLD_MAX_Y).toFixed(2))
+          : current.y
+      const ez =
+        typeof msg.z === 'number' && Number.isFinite(msg.z)
+          ? Number(clamp(msg.z, WORLD_MIN_Z, WORLD_MAX_Z).toFixed(2))
+          : current.z
+      broadcast(
+        {
+          type: 'player_echo',
+          id,
+          x: ex,
+          y: ey,
+          z: ez,
+          color: sanitizeHex(msg.color, current.jacketColor),
+        },
+        id,
+      )
       return
     }
 

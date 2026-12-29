@@ -5,7 +5,7 @@ import { userAtom, isAuthenticatedAtom } from '@/lib/auth-atoms'
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 import Link from 'next/link'
-import { LayoutDashboard, List, ClipboardList, GraduationCap, BookOpen } from 'lucide-react'
+import { LayoutDashboard, List, ClipboardList, GraduationCap, BookOpen, UserCog } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 
@@ -40,6 +40,20 @@ export default function AdminPortfolioDashboard() {
             </div>
 
             <div className="grid gap-6 md:grid-cols-2">
+                <Link href="/admin/portfolio/profile" className="md:col-span-2">
+                    <Card className="h-full border-primary/35 hover:border-primary transition-all duration-300 group">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <UserCog className="h-5 w-5 text-primary" />
+                                Profile Header &amp; Contact Links (Live Dynamic)
+                            </CardTitle>
+                            <CardDescription>
+                                Edit your name, header bio, email, GitHub, LinkedIn, Google Scholar, ResearchGate, Buy Me a Coffee, and custom links live without rebuilding.
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
+                </Link>
+
                 <Link href="/admin/portfolio/experiences">
                     <Card className="h-full hover:border-primary/50 transition-all duration-300 group">
                         <CardHeader>

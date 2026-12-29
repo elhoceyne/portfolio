@@ -8,6 +8,13 @@ import {
   remapOrigXZ,
   type WalkableBridge,
 } from './soualaisland-archipelago-layout'
+import { batchStaticMeshesInGroup } from './soualaisland-static-batcher'
+import {
+  createOwnedSoundEmitter,
+  updateEmitterTransform,
+  type OwnedSoundEmitter,
+  type WorldSoundKind,
+} from './soualaisland-spatial-audio'
 
 export interface HighwaySolidBox {
   id: string
@@ -23,6 +30,7 @@ export interface HighwayBuildResult {
   walkableMeshes: THREE.Object3D[]
   colliders: HighwaySolidBox[]
   disposableTextures: THREE.Texture[]
+  soundEmitters: OwnedSoundEmitter[]
   update: (
     elapsedTime: number,
     nightState: boolean | number,
@@ -43,6 +51,7 @@ const GROUND_VEHICLE_BASE_Y = 0.055
 const OCEAN_SURFACE_Y = -0.72
 
 type VehicleKind =
+  | 'taxi'
   | 'towlink'
   | 'autospares'
   | 'niro-bus'
@@ -61,6 +70,7 @@ interface RectLoop {
 }
 
 interface AnimatedVehicle {
+  kind: VehicleKind
   mesh: THREE.Group
   loop: RectLoop
   speed: number
@@ -69,9 +79,11 @@ interface AnimatedVehicle {
   segTop: number
   segRight: number
   segBottom: number
+  emitter: OwnedSoundEmitter
 }
 
 interface AnimatedShip {
+  kind: 'boat' | 'ferry' | 'cargo'
   mesh: THREE.Group
   axis: 'x' | 'z'
   fixedCoord: number
@@ -82,6 +94,7 @@ interface AnimatedShip {
   bobAmp: number
   bobFreq: number
   baseY: number
+  emitter: OwnedSoundEmitter
 }
 
 interface DragonBreathParticle {
@@ -271,6 +284,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
   const disposableTextures: THREE.Texture[] = []
   const vehicles: AnimatedVehicle[] = []
   const ships: AnimatedShip[] = []
+  const soundEmitters: OwnedSoundEmitter[] = []
   const dragonBreathParticles: DragonBreathParticle[] = []
   const gantrySignMaterials: THREE.MeshStandardMaterial[] = []
 
@@ -1647,6 +1661,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
 
     const pearlGroup = new THREE.Group()
     pearlGroup.position.set(2.95, -0.05, 0)
+    pearlGroup.userData.dynamic = true
     headGroup.add(pearlGroup)
 
     const pearlSphere = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 14), dragonPearlMat)
@@ -1656,6 +1671,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
       new THREE.TorusGeometry(0.56, 0.05, 6, 18),
       dragonBrightGoldMat,
     )
+    pearlHalo.userData.dynamic = true
     pearlGroup.add(pearlHalo)
 
     const breathMatFlame = new THREE.MeshStandardMaterial({
@@ -1687,10 +1703,12 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
 
     const dragonBreathGroup = new THREE.Group()
     dragonBreathGroup.name = 'dragon-breath-particles'
+    dragonBreathGroup.userData.dynamic = true
     dGroup.add(dragonBreathGroup)
 
     for (let i = 0; i < 20; i++) {
       const pMesh = new THREE.Mesh(breathGeo, breathMats[i % 3])
+      pMesh.userData.dynamic = true
       dragonBreathGroup.add(pMesh)
       dragonBreathParticles.push({
         mesh: pMesh,
@@ -3147,6 +3165,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     beam.rotation.x = -Math.PI / 2
     beam.position.set(0, 0.06, frontZ + 1.85)
     beam.visible = false
+    beam.userData.dynamic = true
     vGroup.add(beam)
     vehicleHeadlightBeams.push(beam)
   }
@@ -3362,6 +3381,36 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
       return vg
     }
 
+    if (kind === 'taxi') {
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.38, 1.96), niroBusYellowMat)
+      lowerBody.position.set(0, 0.41, 0)
+      lowerBody.castShadow = true
+      vg.add(lowerBody)
+
+      // Signature dark checker accent belt along cab doors
+      const checkerBelt = new THREE.Mesh(new THREE.BoxGeometry(0.91, 0.09, 1.56), darkSteelMat)
+      checkerBelt.position.set(0, 0.47, 0)
+      vg.add(checkerBelt)
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.34, 1.02), niroBusYellowMat)
+      cabin.position.set(0, 0.74, -0.04)
+      cabin.castShadow = true
+      vg.add(cabin)
+
+      const windows = new THREE.Mesh(new THREE.BoxGeometry(0.81, 0.24, 0.9), vehicleGlassMat)
+      windows.position.set(0, 0.74, -0.04)
+      vg.add(windows)
+
+      // Glowing rooftop TAXI lantern sign
+      const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.22), headlightMat)
+      taxiSign.position.set(0, 0.97, 0.02)
+      vg.add(taxiSign)
+
+      addWheelSet(vg, 0.43, [0.59, -0.59])
+      addLights(vg, 0.41, 0.98, -0.98, 0.41)
+      return vg
+    }
+
     const bodyMat = civilianPalette[colorKey ?? 'red'] ?? civilianPalette.red
     const isCoupe = kind === 'coupe'
 
@@ -3399,6 +3448,14 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     return vg
   }
 
+  const vehicleKindToSoundKind = (kind: VehicleKind): WorldSoundKind => {
+    if (kind === 'taxi') return 'taxi'
+    if (kind === 'gcm-ambulance') return 'ambulance'
+    if (kind === 'niro-bus' || kind === 'niro-shuttle') return 'bus'
+    if (kind === 'towlink' || kind === 'autospares' || kind === 'fentec-van') return 'truck'
+    return 'car'
+  }
+
   const spawnVehicleOnLoop = (
     kind: VehicleKind,
     loop: RectLoop,
@@ -3407,10 +3464,21 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     colorKey?: string,
   ) => {
     const mesh = buildVehicleMesh(kind, colorKey)
+    mesh.userData.dynamic = true
     trafficGroup.add(mesh)
     const dx = loop.maxX - loop.minX
     const dz = loop.maxZ - loop.minZ
+    const idx = vehicles.length
+    const soundKind = vehicleKindToSoundKind(kind)
+    const emitter = createOwnedSoundEmitter({
+      id: `hw-${kind}-${idx}`,
+      kind: soundKind,
+      label: kind === 'taxi' ? `City Taxi #${idx + 1}` : `${kind} #${idx + 1}`,
+      sirenActive: kind === 'gcm-ambulance',
+    })
+    soundEmitters.push(emitter)
     vehicles.push({
+      kind,
       mesh,
       loop,
       speed,
@@ -3419,6 +3487,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
       segTop: dx,
       segRight: dz,
       segBottom: dx,
+      emitter,
     })
   }
 
@@ -3454,12 +3523,13 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     clockwise: false,
   }
 
-  // CW Fast Lane (5 vehicles)
+  // CW Fast Lane (6 vehicles including iconic Yellow City Taxis)
   spawnVehicleOnLoop('gcm-ambulance', interCwFast, 13.8, 0.0)
-  spawnVehicleOnLoop('coupe', interCwFast, 13.8, 0.2, 'red')
-  spawnVehicleOnLoop('sedan', interCwFast, 13.8, 0.4, 'silver')
-  spawnVehicleOnLoop('coupe', interCwFast, 13.8, 0.6, 'blue')
-  spawnVehicleOnLoop('sedan', interCwFast, 13.8, 0.8, 'white')
+  spawnVehicleOnLoop('taxi', interCwFast, 13.4, 0.16)
+  spawnVehicleOnLoop('coupe', interCwFast, 13.8, 0.34, 'red')
+  spawnVehicleOnLoop('sedan', interCwFast, 13.8, 0.52, 'silver')
+  spawnVehicleOnLoop('taxi', interCwFast, 13.4, 0.7)
+  spawnVehicleOnLoop('sedan', interCwFast, 13.8, 0.86, 'white')
 
   // CW Slow Lane (5 vehicles)
   spawnVehicleOnLoop('niro-bus', interCwSlow, 9.6, 0.05)
@@ -3468,12 +3538,13 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
   spawnVehicleOnLoop('towlink', interCwSlow, 9.6, 0.65)
   spawnVehicleOnLoop('niro-shuttle', interCwSlow, 9.6, 0.85)
 
-  // CCW Fast Lane (5 vehicles)
-  spawnVehicleOnLoop('gcm-ambulance', interCcwFast, 14.2, 0.1)
-  spawnVehicleOnLoop('coupe', interCcwFast, 14.2, 0.3, 'amber')
-  spawnVehicleOnLoop('sedan', interCcwFast, 14.2, 0.5, 'emerald')
-  spawnVehicleOnLoop('coupe', interCcwFast, 14.2, 0.7, 'red')
-  spawnVehicleOnLoop('sedan', interCcwFast, 14.2, 0.9, 'blue')
+  // CCW Fast Lane (6 vehicles including iconic Yellow City Taxis)
+  spawnVehicleOnLoop('gcm-ambulance', interCcwFast, 14.2, 0.08)
+  spawnVehicleOnLoop('taxi', interCcwFast, 13.6, 0.24)
+  spawnVehicleOnLoop('sedan', interCcwFast, 14.2, 0.42, 'emerald')
+  spawnVehicleOnLoop('coupe', interCcwFast, 14.2, 0.6, 'red')
+  spawnVehicleOnLoop('taxi', interCcwFast, 13.6, 0.78)
+  spawnVehicleOnLoop('sedan', interCcwFast, 14.2, 0.92, 'blue')
 
   // CCW Slow Lane (5 vehicles)
   spawnVehicleOnLoop('niro-bus', interCcwSlow, 9.9, 0.12)
@@ -3482,7 +3553,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
   spawnVehicleOnLoop('niro-shuttle', interCcwSlow, 9.9, 0.72)
   spawnVehicleOnLoop('towlink', interCcwSlow, 9.9, 0.92)
 
-  // --- LOCAL DISTRICT GROUND LOOPS (8 VEHICLES -> TOTAL 28 VEHICLES) ---
+  // --- LOCAL DISTRICT GROUND LOOPS (10 VEHICLES -> TOTAL 32 VEHICLES INCLUDING 8 TAXIS) ---
   const westMetroLoop: RectLoop = {
     minX: -130.9 + WEST_SHIFT_X,
     maxX: -103.0 + WEST_SHIFT_X,
@@ -3490,9 +3561,9 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     maxZ: -19.2,
     clockwise: true,
   }
-  spawnVehicleOnLoop('sedan', westMetroLoop, 7.6, 0.0, 'silver')
+  spawnVehicleOnLoop('taxi', westMetroLoop, 8.1, 0.0)
   spawnVehicleOnLoop('niro-shuttle', westMetroLoop, 7.6, 0.25)
-  spawnVehicleOnLoop('coupe', westMetroLoop, 7.6, 0.5, 'blue')
+  spawnVehicleOnLoop('taxi', westMetroLoop, 8.1, 0.5)
   spawnVehicleOnLoop('autospares', westMetroLoop, 7.6, 0.75)
 
   const autoHubLoop: RectLoop = {
@@ -3503,7 +3574,8 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     clockwise: true,
   }
   spawnVehicleOnLoop('towlink', autoHubLoop, 7.2, 0.15)
-  spawnVehicleOnLoop('autospares', autoHubLoop, 7.2, 0.65)
+  spawnVehicleOnLoop('taxi', autoHubLoop, 7.8, 0.42)
+  spawnVehicleOnLoop('autospares', autoHubLoop, 7.2, 0.72)
 
   const medicalIotLoop: RectLoop = {
     minX: -36.4,
@@ -3512,8 +3584,9 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     maxZ: 92.8 + SOUTH_SHIFT_Z,
     clockwise: true,
   }
-  spawnVehicleOnLoop('fentec-van', medicalIotLoop, 7.4, 0.2)
-  spawnVehicleOnLoop('gcm-ambulance', medicalIotLoop, 7.4, 0.7)
+  spawnVehicleOnLoop('fentec-van', medicalIotLoop, 7.4, 0.18)
+  spawnVehicleOnLoop('taxi', medicalIotLoop, 7.9, 0.5)
+  spawnVehicleOnLoop('gcm-ambulance', medicalIotLoop, 7.4, 0.82)
 
   // =======================================================================
   // 5. 4 ANIMATED OCEAN VESSELS (2 PASSENGER FERRIES + 2 CONTAINER CARGO SHIPS)
@@ -3672,8 +3745,44 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     return cg
   }
 
+  // Sleek Agile Coastal Motorboat / Harbor Cruiser (3.8m)
+  const buildHarborMotorboat = (): THREE.Group => {
+    const bg = new THREE.Group()
+
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.38, 3.6), whiteBodyMat)
+    hull.position.set(0, 0.24, 0)
+    hull.castShadow = true
+    bg.add(hull)
+
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.15, 4), whiteBodyMat)
+    bow.rotation.x = Math.PI / 2
+    bow.rotation.y = Math.PI / 4
+    bow.scale.set(1.0, 0.45, 1.0)
+    bow.position.set(0, 0.25, 2.35)
+    bg.add(bow)
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.11, 3.45), ferryAccentMat)
+    stripe.position.set(0, 0.34, 0)
+    bg.add(stripe)
+
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.34, 1.55), vehicleGlassMat)
+    cockpit.position.set(0, 0.56, 0.18)
+    bg.add(cockpit)
+
+    const outboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.44), darkSteelMat)
+    outboard.position.set(0, 0.42, -1.85)
+    bg.add(outboard)
+
+    const wake = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 4.2), shipWakeMat)
+    wake.rotation.x = -Math.PI / 2
+    wake.position.set(0, 0.04, -3.9)
+    bg.add(wake)
+
+    return bg
+  }
+
   const spawnShip = (
-    kind: 'ferry' | 'cargo',
+    kind: 'boat' | 'ferry' | 'cargo',
     opts: {
       axis: 'x' | 'z'
       fixedCoord: number
@@ -3683,9 +3792,30 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
       phase: number
     },
   ) => {
-    const mesh = kind === 'ferry' ? buildPassengerFerry() : buildContainerShip()
+    const mesh =
+      kind === 'boat'
+        ? buildHarborMotorboat()
+        : kind === 'ferry'
+          ? buildPassengerFerry()
+          : buildContainerShip()
+    mesh.userData.dynamic = true
     marineGroup.add(mesh)
+    const idx = ships.length
+    const soundKind: WorldSoundKind =
+      kind === 'boat' ? 'boat' : kind === 'ferry' ? 'ferry' : 'cargo-ship'
+    const emitter = createOwnedSoundEmitter({
+      id: `marine-${kind}-${idx}`,
+      kind: soundKind,
+      label:
+        kind === 'boat'
+          ? `Coastal Motorboat #${idx + 1}`
+          : kind === 'ferry'
+            ? `Passenger Ferry #${idx + 1}`
+            : `Container Cargo Ship #${idx + 1}`,
+    })
+    soundEmitters.push(emitter)
     ships.push({
+      kind,
       mesh,
       axis: opts.axis,
       fixedCoord: opts.fixedCoord,
@@ -3693,9 +3823,10 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
       maxCoord: opts.maxCoord,
       speed: opts.speed,
       phase: opts.phase,
-      bobAmp: kind === 'ferry' ? 0.07 : 0.05,
-      bobFreq: kind === 'ferry' ? 1.8 : 1.15,
+      bobAmp: kind === 'boat' ? 0.09 : kind === 'ferry' ? 0.07 : 0.05,
+      bobFreq: kind === 'boat' ? 2.6 : kind === 'ferry' ? 1.8 : 1.15,
       baseY: OCEAN_SURFACE_Y,
+      emitter,
     })
   }
 
@@ -3735,6 +3866,33 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     speed: 3.4,
     phase: 0.72,
   })
+  // 5. Bosphorus Coastal Motorboat (cruising swiftly beside the Bosphorus bridge & central strait)
+  spawnShip('boat', {
+    axis: 'z',
+    fixedCoord: -68.0,
+    minCoord: -74.0,
+    maxCoord: 42.0,
+    speed: 9.8,
+    phase: 0.38,
+  })
+  // 6. Central Bay Harbor Speedboat (cruising right near spawn bay & Central Cable-Stayed Bridge)
+  spawnShip('boat', {
+    axis: 'x',
+    fixedCoord: 36.0,
+    minCoord: -102.0,
+    maxCoord: 96.0,
+    speed: 10.6,
+    phase: 0.62,
+  })
+  // 7. Dragon Strait Patrol Motorboat (gliding past the Golden Dragon Bridge & Garden shore)
+  spawnShip('boat', {
+    axis: 'z',
+    fixedCoord: 98.0,
+    minCoord: -32.0,
+    maxCoord: 88.0,
+    speed: 9.4,
+    phase: 0.84,
+  })
 
   // =======================================================================
   // 6. 60 FPS ANIMATION & CONTINUOUS NIGHT-FACTOR UPDATE LOOP
@@ -3752,6 +3910,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
   const positionVehicleAt = (
     v: AnimatedVehicle,
     elapsedTime: number,
+    dt: number,
     viewFrustum?: THREE.Frustum,
     camPos?: THREE.Vector3,
   ) => {
@@ -3818,6 +3977,13 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
       }
     }
 
+    const surfY = getSurfaceHeight(x, z)
+    // Always update this vehicle's owned 3D spatial voice BEFORE frustum culling so cars behind you track in 360°!
+    updateEmitterTransform(v.emitter, x, GROUND_VEHICLE_BASE_Y + surfY + 0.65, z, dt, {
+      active: true,
+      sirenActive: v.kind === 'gcm-ambulance',
+    })
+
     if (
       (camPos && Math.hypot(x - camPos.x, z - camPos.z) > 255) ||
       (viewFrustum && !viewFrustum.intersectsSphere(tmpSphere.set(tmpVec.set(x, 1.5, z), 5.5)))
@@ -3827,7 +3993,6 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     }
     v.mesh.visible = true
 
-    const surfY = getSurfaceHeight(x, z)
     const hAhead = getSurfaceHeight(x + fwdX * 0.9, z + fwdZ * 0.9)
     const hBehind = getSurfaceHeight(x - fwdX * 0.9, z - fwdZ * 0.9)
     const slopePitch = -Math.atan2(hAhead - hBehind, 1.8)
@@ -3840,6 +4005,7 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
   const positionShipAt = (
     s: AnimatedShip,
     elapsedTime: number,
+    dt: number,
     viewFrustum?: THREE.Frustum,
     camPos?: THREE.Vector3,
   ) => {
@@ -3851,6 +4017,17 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
 
     const sx = s.axis === 'x' ? coord : s.fixedCoord
     const sz = s.axis === 'x' ? s.fixedCoord : coord
+    const bob = Math.sin(elapsedTime * s.bobFreq + s.phase * 12) * s.bobAmp
+
+    // Always update this vessel's owned 3D spatial voice BEFORE frustum culling!
+    updateEmitterTransform(
+      s.emitter,
+      sx,
+      s.baseY + bob + (s.kind === 'cargo' ? 2.4 : s.kind === 'ferry' ? 1.1 : 0.6),
+      sz,
+      dt,
+      { active: true },
+    )
 
     if (
       (camPos && Math.hypot(sx - camPos.x, sz - camPos.z) > 380) ||
@@ -3862,7 +4039,6 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     }
     s.mesh.visible = true
 
-    const bob = Math.sin(elapsedTime * s.bobFreq + s.phase * 12) * s.bobAmp
     const roll = Math.sin(elapsedTime * s.bobFreq * 0.7 + s.phase * 9) * 0.025
 
     s.mesh.position.set(sx, s.baseY + bob, sz)
@@ -3874,7 +4050,30 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     s.mesh.rotation.z = roll
   }
 
+  // Protect all animated/dynamic subtrees before static sector batching
+  for (let i = 0; i < vehicles.length; i++) {
+    vehicles[i].mesh.userData.dynamic = true
+  }
+  for (let i = 0; i < ships.length; i++) {
+    ships[i].mesh.userData.dynamic = true
+  }
+  for (let i = 0; i < vehicleHeadlightBeams.length; i++) {
+    vehicleHeadlightBeams[i].userData.dynamic = true
+  }
+  if (dragonBreathGroup) dragonBreathGroup.userData.dynamic = true
+  if (dragonPearlGroup) dragonPearlGroup.userData.dynamic = true
+  if (dragonPearlHalo) dragonPearlHalo.userData.dynamic = true
+  nightLightingGroup.userData.dynamic = true
+
+  const walkableSet = new Set<THREE.Object3D>(walkableMeshes)
+  const batched = batchStaticMeshesInGroup(group, { sectorSize: 88, walkableSet })
+  // Rebuild walkableMeshes from any remaining unmerged walkables + the newly merged walkable sector meshes
+  const finalWalkableMeshes: THREE.Object3D[] = Array.from(
+    new Set<THREE.Object3D>([...Array.from(walkableSet), ...batched.mergedWalkables]),
+  )
+
   let lastNightFactor = -1
+  let lastElapsedTime = 0
 
   const update = (
     elapsedTime: number,
@@ -3882,6 +4081,8 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
     viewFrustum?: THREE.Frustum,
     camPos?: THREE.Vector3,
   ) => {
+    const dt = Math.max(0.001, Math.min(0.1, elapsedTime - lastElapsedTime))
+    lastElapsedTime = elapsedTime
     const nf =
       typeof nightState === 'boolean'
         ? nightState
@@ -3889,14 +4090,14 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
           : 0
         : Math.max(0, Math.min(1, nightState))
 
-    // 1. Advance all 28 ground-level multi-actor vehicles smoothly over islands & bridges
+    // 1. Advance all 32 ground-level multi-actor vehicles (incl. 8 yellow taxis) smoothly over islands & bridges
     for (let i = 0; i < vehicles.length; i++) {
-      positionVehicleAt(vehicles[i], elapsedTime, viewFrustum, camPos)
+      positionVehicleAt(vehicles[i], elapsedTime, dt, viewFrustum, camPos)
     }
 
-    // 2. Advance all 4 ocean strait vessels with smooth wave bobbing
+    // 2. Advance all 7 ocean strait vessels (3 motorboats + 2 ferries + 2 container cargo ships) with wave bobbing
     for (let i = 0; i < ships.length; i++) {
-      positionShipAt(ships[i], elapsedTime, viewFrustum, camPos)
+      positionShipAt(ships[i], elapsedTime, dt, viewFrustum, camPos)
     }
 
     // 3. Animate China Imperial Dragon's Fire & Golden Mist Breath Particles + Floating Pearl
@@ -3998,9 +4199,10 @@ export function buildCityHighwaysAndTraffic(): HighwayBuildResult {
 
   return {
     group,
-    walkableMeshes,
+    walkableMeshes: finalWalkableMeshes,
     colliders,
     disposableTextures,
+    soundEmitters,
     update,
   }
 }

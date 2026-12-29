@@ -30,7 +30,11 @@ import {
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
-import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import {
+  useEditionHref,
+  usePortfolioProfile,
+} from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { ClientBenchmarkShowcase } from '@/components/portfolio/shared/client-benchmark-showcase'
 import {
@@ -417,6 +421,7 @@ export function Edition01WashiKanji({
 }: PortfolioDesignViewProps) {
   const shouldReduceMotion = Boolean(useReducedMotion())
   const editionHref = useEditionHref()
+  const profile = usePortfolioProfile()
 
   const heroRef = useRef<HTMLElement>(null)
   const deckRef = useRef<HTMLDivElement>(null)
@@ -2264,71 +2269,94 @@ export function Edition01WashiKanji({
 
       {/* 6. Bespoke Minimal Washi Footer */}
       <footer className="border-t border-[#D9D1C1] bg-[#EAE3D5]/45">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-12 sm:flex-row sm:items-center sm:px-6">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-            <span className="font-display text-sm font-semibold tracking-tight text-[#151413]">
-              Souala Elhoussine
-            </span>
-            <span
-              aria-hidden="true"
-              className="hidden text-[#57534E] sm:inline"
-            >
-              ·
-            </span>
-            <a
-              href="mailto:e.souala@esi-sba.dz"
-              className={cn(
-                'inline-flex min-h-9 min-w-9 items-center rounded-sm px-1 text-sm text-[#57534E] underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
-                FOCUS_RING,
+        <div className="mx-auto max-w-6xl space-y-5 px-4 py-12 sm:px-6">
+          <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+              <span className="font-display text-sm font-semibold tracking-tight text-[#151413]">
+                {profile.full_name}
+              </span>
+              <span
+                aria-hidden="true"
+                className="hidden text-[#57534E] sm:inline"
+              >
+                ·
+              </span>
+              {profile.email && (
+                <a
+                  href={`mailto:${profile.email}`}
+                  className={cn(
+                    'inline-flex min-h-9 min-w-9 items-center rounded-sm px-1 text-sm text-[#57534E] underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
+                    FOCUS_RING,
+                  )}
+                >
+                  {profile.email}
+                </a>
               )}
-            >
-              e.souala@esi-sba.dz
-            </a>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#57534E]">
+              {profile.github_url && (
+                <a
+                  href={profile.github_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
+                    FOCUS_RING,
+                  )}
+                >
+                  GitHub
+                </a>
+              )}
+              {profile.linkedin_url && (
+                <a
+                  href={profile.linkedin_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
+                    FOCUS_RING,
+                  )}
+                >
+                  LinkedIn
+                </a>
+              )}
+              {profile.scholar_url && (
+                <a
+                  href={profile.scholar_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
+                    FOCUS_RING,
+                  )}
+                >
+                  Scholar
+                </a>
+              )}
+              <Link
+                href={editionHref('/bio')}
+                className={cn(
+                  'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
+                  FOCUS_RING,
+                )}
+              >
+                Bio
+              </Link>
+              <button
+                type="button"
+                onClick={onOpenBenchmarks}
+                className={cn(
+                  'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#166534] hover:underline',
+                  FOCUS_RING,
+                )}
+              >
+                Telemetry
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#57534E]">
-            <a
-              href="https://github.com/elhoceyne"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
-                FOCUS_RING,
-              )}
-            >
-              GitHub
-            </a>
-            <a
-              href="https://www.linkedin.com/in/elhoceyne/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
-                FOCUS_RING,
-              )}
-            >
-              LinkedIn
-            </a>
-            <Link
-              href={editionHref('/bio')}
-              className={cn(
-                'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#151413] hover:underline',
-                FOCUS_RING,
-              )}
-            >
-              Bio
-            </Link>
-            <button
-              type="button"
-              onClick={onOpenBenchmarks}
-              className={cn(
-                'inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-1 underline-offset-4 transition-colors hover:text-[#166534] hover:underline',
-                FOCUS_RING,
-              )}
-            >
-              Telemetry
-            </button>
-          </div>
+          <BmcFooterSupport edition="washi-kanji" variant="editorial" />
         </div>
       </footer>
     </div>

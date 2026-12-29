@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Menu, X } from 'lucide-react'
+import type { PortfolioProfileData } from '@/lib/api'
+import { INITIAL_PROFILE } from '@/lib/portfolio-data'
 import {
   buildEditionCssVars,
   getEditionMeta,
@@ -11,7 +13,11 @@ import {
   withStyleQuery,
   type EditionId,
 } from '@/components/portfolio/shared/types'
-import { EditionProvider } from '@/components/portfolio/shared/edition-context'
+import {
+  EditionProvider,
+  usePortfolioProfile,
+} from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { KANJI_POEMS } from '@/components/portfolio/shared/kanji-poems'
 import { cn } from '@/lib/utils'
 
@@ -243,14 +249,157 @@ export const EDITION_PAGE_PRESETS: Record<EditionId | 'hub', EditionVisualPreset
 interface EditionPageFrameProps {
   activeStyle: EditionId | 'hub'
   styleQuery?: string | null
+  initialProfile?: PortfolioProfileData | null
   children: ReactNode
+}
+
+function PlainMinimalFrameFooter({
+  hrefFor,
+}: {
+  hrefFor: (href: string) => string
+}) {
+  const profile = usePortfolioProfile()
+  return (
+    <footer className="border-t border-[#E5E5E5] bg-[#FFFFFF] py-6">
+      <div className="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-3 px-5 text-xs text-[#4B5563]">
+        <span className="font-mono text-[#111111]">
+          {profile.full_name} · {profile.location}
+        </span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {profile.email && (
+            <a
+              href={`mailto:${profile.email}`}
+              className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
+            >
+              {profile.email}
+            </a>
+          )}
+          {profile.github_url && (
+            <a
+              href={profile.github_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
+            >
+              GitHub
+            </a>
+          )}
+          {profile.linkedin_url && (
+            <a
+              href={profile.linkedin_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
+            >
+              LinkedIn
+            </a>
+          )}
+          {profile.scholar_url && (
+            <a
+              href={profile.scholar_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
+            >
+              Scholar
+            </a>
+          )}
+          <BmcFooterSupport edition="plain-minimal" variant="plain-minimal" />
+          <Link
+            href={hrefFor('/')}
+            className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
+          >
+            Portfolio
+          </Link>
+        </div>
+      </div>
+    </footer>
+  )
+}
+
+function EditorialFrameFooter({
+  activeStyle,
+  preset,
+  hrefFor,
+}: {
+  activeStyle: EditionId | 'hub'
+  preset: EditionVisualPreset
+  hrefFor: (href: string) => string
+}) {
+  const profile = usePortfolioProfile()
+  return (
+    <footer
+      className="relative z-10 border-t py-8"
+      style={{
+        borderColor: preset.border,
+        backgroundColor: preset.bg,
+      }}
+    >
+      <div className="mx-auto max-w-6xl space-y-4 px-4 text-xs sm:px-6">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2" style={{ color: preset.muted }}>
+            <span className="font-semibold" style={{ color: preset.fg }}>
+              {profile.full_name}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{profile.location}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4" style={{ color: preset.muted }}>
+            {profile.email && (
+              <a href={`mailto:${profile.email}`} className="hover:underline">
+                {profile.email}
+              </a>
+            )}
+            {profile.github_url && (
+              <a
+                href={profile.github_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:underline"
+              >
+                GitHub
+              </a>
+            )}
+            {profile.linkedin_url && (
+              <a
+                href={profile.linkedin_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:underline"
+              >
+                LinkedIn
+              </a>
+            )}
+            {profile.scholar_url && (
+              <a
+                href={profile.scholar_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:underline"
+              >
+                Scholar
+              </a>
+            )}
+            <Link href={hrefFor('/')} className="hover:underline">
+              Portfolio
+            </Link>
+          </div>
+        </div>
+
+        <BmcFooterSupport edition={activeStyle} variant="editorial" />
+      </div>
+    </footer>
+  )
 }
 
 export function EditionPageFrame({
   activeStyle,
   styleQuery = null,
+  initialProfile = null,
   children,
 }: EditionPageFrameProps) {
+  const safeInitialProfile = initialProfile ?? INITIAL_PROFILE
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -277,7 +426,11 @@ export function EditionPageFrame({
 
   if (activeStyle === 'plain-minimal') {
     return (
-      <EditionProvider edition={activeStyle} styleQuery={styleQuery}>
+      <EditionProvider
+        edition={activeStyle}
+        styleQuery={styleQuery}
+        initialProfile={safeInitialProfile}
+      >
         <div
           style={{
             ...themeStyle,
@@ -347,48 +500,18 @@ export function EditionPageFrame({
 
           <div className="flex-1">{children}</div>
 
-          <footer className="border-t border-[#E5E5E5] bg-[#FFFFFF] py-6">
-            <div className="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-3 px-5 text-xs text-[#4B5563]">
-              <span className="font-mono text-[#111111]">Souala Elhoussine · Algiers &amp; Remote</span>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <a
-                  href="mailto:e.souala@esi-sba.dz"
-                  className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
-                >
-                  e.souala@esi-sba.dz
-                </a>
-                <a
-                  href="https://github.com/elhoceyne"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
-                >
-                  GitHub
-                </a>
-                <a
-                  href="https://www.linkedin.com/in/elhoceyne/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
-                >
-                  LinkedIn
-                </a>
-                <Link
-                  href={hrefFor('/')}
-                  className="text-[#0055CC] underline underline-offset-2 hover:text-[#003388]"
-                >
-                  Portfolio
-                </Link>
-              </div>
-            </div>
-          </footer>
+          <PlainMinimalFrameFooter hrefFor={hrefFor} />
         </div>
       </EditionProvider>
     )
   }
 
   return (
-    <EditionProvider edition={activeStyle} styleQuery={styleQuery}>
+    <EditionProvider
+      edition={activeStyle}
+      styleQuery={styleQuery}
+      initialProfile={safeInitialProfile}
+    >
       <div
         style={{
           ...themeStyle,
@@ -610,48 +733,7 @@ export function EditionPageFrame({
         <div className="relative z-10 flex-1">{children}</div>
 
         {/* Edition-Styled Minimal Footer */}
-        <footer
-          className="relative z-10 border-t py-8"
-          style={{
-            borderColor: preset.border,
-            backgroundColor: preset.bg,
-          }}
-        >
-          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 text-xs sm:flex-row sm:items-center sm:px-6">
-            <div className="flex items-center gap-2" style={{ color: preset.muted }}>
-              <span className="font-semibold" style={{ color: preset.fg }}>
-                Souala Elhoussine
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>Algiers &amp; Remote</span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4" style={{ color: preset.muted }}>
-              <a href="mailto:e.souala@esi-sba.dz" className="hover:underline">
-                e.souala@esi-sba.dz
-              </a>
-              <a
-                href="https://github.com/elhoceyne"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
-                GitHub
-              </a>
-              <a
-                href="https://www.linkedin.com/in/elhoceyne/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
-                LinkedIn
-              </a>
-              <Link href={hrefFor('/')} className="hover:underline">
-                Portfolio
-              </Link>
-            </div>
-          </div>
-        </footer>
+        <EditorialFrameFooter activeStyle={activeStyle} preset={preset} hrefFor={hrefFor} />
       </div>
     </EditionProvider>
   )

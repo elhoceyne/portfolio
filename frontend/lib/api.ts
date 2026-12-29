@@ -130,11 +130,43 @@ export interface PublicationData {
   updated_at?: string;
 }
 
+import type { LiveAppTelemetry } from '@/lib/portfolio-data'
+
+export interface ProfileCustomLink {
+  label: string;
+  url: string;
+}
+
+export interface PortfolioProfileData {
+  id?: number;
+  full_name: string;
+  headline: string;
+  subheadline?: string | null;
+  location: string;
+  availability_text?: string | null;
+  email: string;
+  phone?: string | null;
+  website_url?: string | null;
+  github_url?: string | null;
+  linkedin_url?: string | null;
+  scholar_url?: string | null;
+  researchgate_url?: string | null;
+  orcid_url?: string | null;
+  twitter_url?: string | null;
+  bmc_url?: string | null;
+  bmc_button_text?: string | null;
+  bmc_emoji?: string | null;
+  bmc_message?: string | null;
+  custom_links?: ProfileCustomLink[];
+  updated_at?: string | null;
+}
+
 export interface PortfolioOverviewData {
   projects: ProjectData[];
   experiences: ExperienceData[];
   educations: EducationData[];
   publications: PublicationData[];
+  benchmarks?: LiveAppTelemetry[];
 }
 
 async function fetchApi<T>(
@@ -245,6 +277,21 @@ export const blogApi = {
 export const tagApi = {
   async list() {
     return fetchApi<{ tags: TagData[] }>('/tags');
+  },
+}
+
+export const profileApi = {
+  async get() {
+    return fetchApi<{ profile: PortfolioProfileData }>('/portfolio/profile', {
+      cache: 'no-store',
+    });
+  },
+
+  async update(data: Partial<PortfolioProfileData>) {
+    return fetchApi<{ profile: PortfolioProfileData; message?: string }>('/portfolio/profile', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
   },
 }
 

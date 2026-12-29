@@ -7,6 +7,12 @@ import {
   createLedSignTexture,
   getSurfaceHeight,
 } from './soualaisland-archipelago-layout'
+import { batchStaticMeshesInGroup } from './soualaisland-static-batcher'
+import {
+  createOwnedSoundEmitter,
+  updateEmitterTransform,
+  type OwnedSoundEmitter,
+} from './soualaisland-spatial-audio'
 
 export interface MacroCityZonesResult {
   group: THREE.Group
@@ -14,6 +20,7 @@ export interface MacroCityZonesResult {
   walkableMeshes: THREE.Object3D[]
   portalHitMeshes: THREE.Object3D[]
   disposableTextures: THREE.Texture[]
+  soundEmitters: OwnedSoundEmitter[]
   update: (
     t: number,
     dt: number,
@@ -130,8 +137,8 @@ class InstancedBatchBuilder {
   }
 }
 
-function createSharedPool() {
-  const geo = {
+function createPrimitiveGeometries() {
+  return {
     box: new THREE.BoxGeometry(1, 1, 1),
     cyl12: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
     cyl8: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
@@ -140,8 +147,10 @@ function createSharedPool() {
     sphere8: new THREE.SphereGeometry(0.5, 8, 6),
     torusRing: new THREE.TorusGeometry(0.5, 0.08, 6, 16),
   }
+}
 
-  const mat = {
+function createSharedMaterials() {
+  return {
     // Ground, roads & natural surfaces
     asphalt: new THREE.MeshStandardMaterial({ color: 0x243041, roughness: 0.9, metalness: 0.05 }),
     sidewalk: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85, metalness: 0.05 }),
@@ -293,11 +302,17 @@ function createSharedPool() {
       depthWrite: false,
     }),
   }
-
-  return { geo, mat }
 }
 
-type SharedPool = ReturnType<typeof createSharedPool>
+type SharedMaterials = ReturnType<typeof createSharedMaterials>
+type SharedPool = {
+  geo: ReturnType<typeof createPrimitiveGeometries>
+  mat: SharedMaterials
+}
+
+function createSectorPool(mat: SharedMaterials): SharedPool {
+  return { geo: createPrimitiveGeometries(), mat }
+}
 
 function addBoxMesh(
   parent: THREE.Object3D,
@@ -937,6 +952,7 @@ function buildSector1WestCBD(
   for (let m = 0; m < 12; m++) {
     const drop = new THREE.Mesh(pool.geo.sphere8, pool.mat.waterFoam)
     drop.scale.set(0.24, 0.24, 0.24)
+    drop.userData.dynamic = true
     group.add(drop)
     fountainMist.push({
       mesh: drop,
@@ -1180,6 +1196,7 @@ function buildSector2GoogleAICampus(
       // Animated rotating exhaust fan hub & blades
       const rotor = new THREE.Group()
       rotor.position.set(tx, 5.55, tz)
+      rotor.userData.dynamic = true
       addBoxMesh(rotor, pool, pool.mat.darkSteel, 0, 0, 0, 2.6, 0.08, 0.36)
       addBoxMesh(rotor, pool, pool.mat.darkSteel, 0, 0, 0, 0.36, 0.08, 2.6)
       group.add(rotor)
@@ -1190,6 +1207,7 @@ function buildSector2GoogleAICampus(
         const ring = new THREE.Mesh(pool.geo.torusRing, pool.mat.steamRing)
         ring.rotation.x = Math.PI * 0.5
         ring.position.set(tx, 6.2, tz)
+        ring.userData.dynamic = true
         group.add(ring)
         steamRings.push({ mesh: ring, baseX: tx, baseZ: tz, phase: (row * 0.17 + col * 0.43) % 1 })
       }
@@ -1512,6 +1530,15 @@ function buildSector3IndustrialZone(
   // Animated Yellow Rail-Mounted Container Gantry Crane
   const gantryCrane = new THREE.Group()
   gantryCrane.position.set(147, 0, -106)
+  gantryCrane.userData.dynamic = true
+  gantryCrane.userData.audioEmitter = createOwnedSoundEmitter({
+    id: 'macro-ne-gantry-crane',
+    kind: 'crane',
+    label: 'NE Freight Container Gantry Crane',
+    x: 147,
+    y: 10.5,
+    z: -106,
+  })
   // 4 portal legs straddling container rows
   for (const lx of [-5.8, 5.8]) {
     for (const lz of [-2.0, 2.0]) {
@@ -1531,6 +1558,7 @@ function buildSector3IndustrialZone(
   // Moving trolley + hoisted teal container
   const craneTrolley = new THREE.Group()
   craneTrolley.position.set(0, 11.4, 0)
+  craneTrolley.userData.dynamic = true
   addBoxMesh(craneTrolley, pool, pool.mat.darkSteel, 0, 0.4, 0, 2.8, 0.85, 3.6)
   addBoxMesh(craneTrolley, pool, pool.mat.steel, -0.9, -1.5, 0, 0.12, 3.2, 0.12)
   addBoxMesh(craneTrolley, pool, pool.mat.steel, 0.9, -1.5, 0, 0.12, 3.2, 0.12)
@@ -1556,10 +1584,17 @@ function buildSector3IndustrialZone(
     id: 'sector-3-industrial-zone',
     group,
     boundsSphere: computeSectorBounds(72, 156, 0, 19, -148, -36),
-    animate: (t: number) => {
+    animate: (t: number, dt: number) => {
       // Smooth gantry patrol along container stacks
       gantryCrane.position.z = -106 + Math.sin(t * 0.22) * 18
       craneTrolley.position.x = Math.sin(t * 0.55) * 3.1
+      updateEmitterTransform(
+        gantryCrane.userData.audioEmitter as OwnedSoundEmitter,
+        147 + craneTrolley.position.x,
+        10.5,
+        gantryCrane.position.z,
+        dt,
+      )
     },
   }
 }
@@ -1586,10 +1621,10 @@ function buildSector4NatureReserve(
   const lampPoles = new InstancedBatchBuilder()
   const lampGlobes = new InstancedBatchBuilder()
 
-  const lakeCX = 234
+  const lakeCX = 216
   const lakeCZ = 8
-  const lakeRX = 22
-  const lakeRZ = 16
+  const lakeRX = 18
+  const lakeRZ = 13
 
   // Emerald Wildlife Lake — sandy pebble shore + clear turquoise-emerald water discs
   const shoreDisc = new THREE.Mesh(pool.geo.cyl12, pool.mat.sand)
@@ -1602,30 +1637,31 @@ function buildSector4NatureReserve(
   lakeSurface.scale.set(lakeRX * 2, 0.08, lakeRZ * 2)
   group.add(lakeSurface)
 
-  // Elevated Timber Nature Boardwalk & Scenic Lakefront Observation Pier (x = 198..218, z = 4..12)
-  const pierWalk = addBoxMesh(group, pool, pool.mat.timberLight, 208, 0.28, 8, 20, 0.14, 7.6, {
+  // Elevated Timber Nature Boardwalk & Scenic Lakefront Observation Pier (x = 188.2..203.8, z = 4..12)
+  const pierWalk = addBoxMesh(group, pool, pool.mat.timberLight, 196.0, 0.28, 8, 15.6, 0.14, 7.6, {
     castShadow: true,
   })
   walkableMeshes.push(pierWalk)
-  // Entry ramp from west meadow onto boardwalk
-  const pierRamp = addBoxMesh(group, pool, pool.mat.timber, 196.8, 0.16, 8, 2.6, 0.12, 6.2, {
+  // Entry ramp from west meadow trail onto boardwalk (x = 186.2..188.6, strictly outside Garden)
+  const pierRamp = addBoxMesh(group, pool, pool.mat.timber, 187.4, 0.16, 8, 2.4, 0.12, 6.2, {
     rotZ: 0.09,
   })
   walkableMeshes.push(pierRamp)
 
   // Timber pilings, side railings & warm lantern bollards along boardwalk
-  for (let px = 199; px <= 217.5; px += 3.0) {
+  for (let pi = 0; pi <= 5; pi++) {
+    const px = 189.0 + pi * 2.85
     opaqueInst.add(px, 0.48, 4.35, 0.18, 1.35, 0.18, { colorHex: 0x78350f })
     opaqueInst.add(px, 0.48, 11.65, 0.18, 1.35, 0.18, { colorHex: 0x78350f })
-    if (px % 6 === 1 || px > 215) {
+    if (pi % 2 === 0 || pi === 5) {
       addLampPost(lampPoles, lampGlobes, px, 4.35, 1.55, 0.34)
       addLampPost(lampPoles, lampGlobes, px, 11.65, 1.55, 0.34)
     }
   }
-  opaqueInst.add(208, 1.05, 4.35, 19.6, 0.1, 0.12, { colorHex: 0x92400e })
-  opaqueInst.add(208, 1.05, 11.65, 19.6, 0.1, 0.12, { colorHex: 0x92400e })
-  addBench(opaqueInst, 211, 5.4, 0, 0.35)
-  addBench(opaqueInst, 211, 10.6, Math.PI, 0.35)
+  opaqueInst.add(196.0, 1.05, 4.35, 15.2, 0.1, 0.12, { colorHex: 0x92400e })
+  opaqueInst.add(196.0, 1.05, 11.65, 15.2, 0.1, 0.12, { colorHex: 0x92400e })
+  addBench(opaqueInst, 198.5, 5.4, 0, 0.35)
+  addBench(opaqueInst, 198.5, 10.6, Math.PI, 0.35)
 
   // Nature Habitat Reserve Trail Sign at pier entrance
   addLedSign(
@@ -1639,24 +1675,24 @@ function buildSector4NatureReserve(
     '#052319',
     5.6,
     1.2,
-    197.5,
+    188.0,
     2.45,
     3.6,
     -Math.PI * 0.5,
     true,
   )
-  opaqueInst.add(197.5, 1.25, 0.9, 0.22, 2.5, 0.22, { colorHex: 0x78350f })
-  opaqueInst.add(197.5, 1.25, 6.3, 0.22, 2.5, 0.22, { colorHex: 0x78350f })
+  opaqueInst.add(188.0, 1.25, 0.9, 0.22, 2.5, 0.22, { colorHex: 0x78350f })
+  opaqueInst.add(188.0, 1.25, 6.3, 0.22, 2.5, 0.22, { colorHex: 0x78350f })
 
-  // Organic Sculpted Granite Boulder Outcrop & Lakeside Cascade Waterfall (x = 255..268, z = 4..14)
+  // Organic Sculpted Granite Boulder Outcrop & Lakeside Cascade Waterfall (x ≈ 238..248, z = 4..14)
   const cascadeBoulderSpecs: Array<[number, number, number, number, number, number, boolean]> = [
-    [263.5, 3.2, 9.0, 6.2, 4.6, 6.8, false],
-    [261.0, 2.2, 5.2, 4.5, 3.4, 4.2, true],
-    [261.2, 2.4, 13.0, 4.4, 3.6, 4.4, true],
-    [258.5, 1.8, 6.4, 3.2, 2.6, 3.0, false],
-    [258.6, 1.7, 11.8, 3.0, 2.4, 3.2, false],
-    [256.4, 0.9, 5.8, 2.2, 1.6, 2.2, true],
-    [256.2, 1.0, 12.2, 2.4, 1.5, 2.4, true],
+    [245.5, 3.2, 9.0, 6.2, 4.6, 6.8, false],
+    [243.0, 2.2, 5.2, 4.5, 3.4, 4.2, true],
+    [243.2, 2.4, 13.0, 4.4, 3.6, 4.4, true],
+    [240.5, 1.8, 6.4, 3.2, 2.6, 3.0, false],
+    [240.6, 1.7, 11.8, 3.0, 2.4, 3.2, false],
+    [238.4, 0.9, 5.8, 2.2, 1.6, 2.2, true],
+    [238.2, 1.0, 12.2, 2.4, 1.5, 2.4, true],
   ]
   const boulderGeo = new THREE.DodecahedronGeometry(0.65, 0)
   for (let bi = 0; bi < cascadeBoulderSpecs.length; bi++) {
@@ -1670,17 +1706,18 @@ function buildSector4NatureReserve(
     group.add(bMesh)
   }
   // 3 stepped waterfall chutes
-  addBoxMesh(group, pool, pool.mat.waterPond, 259.2, 5.2, 9, 3.8, 0.32, 3.8)
-  addBoxMesh(group, pool, pool.mat.waterPond, 257.4, 3.5, 9, 0.55, 3.5, 3.6)
-  addBoxMesh(group, pool, pool.mat.waterPond, 256.0, 1.8, 9, 2.6, 0.35, 4.2)
-  addBoxMesh(group, pool, pool.mat.waterPond, 254.8, 0.95, 9, 0.55, 1.9, 4.0)
+  addBoxMesh(group, pool, pool.mat.waterPond, 241.2, 5.2, 9, 3.8, 0.32, 3.8)
+  addBoxMesh(group, pool, pool.mat.waterPond, 239.4, 3.5, 9, 0.55, 3.5, 3.6)
+  addBoxMesh(group, pool, pool.mat.waterPond, 238.0, 1.8, 9, 2.6, 0.35, 4.2)
+  addBoxMesh(group, pool, pool.mat.waterPond, 236.8, 0.95, 9, 0.55, 1.9, 4.0)
   // Foam splash basin
-  addCylMesh(group, pool, pool.mat.waterFoam, 253.8, 0.15, 9, 4.8, 0.16)
-  pushCollider(colliders, 'east-waterfall-ridge', 262.5, 9, 13.5, 13.5, 8.0)
+  addCylMesh(group, pool, pool.mat.waterFoam, 235.8, 0.15, 9, 5.2, 0.16)
+  pushCollider(colliders, 'east-waterfall-ridge', 244.5, 9, 13.5, 13.5, 8.0)
 
   const waterfallMist: Array<{ mesh: THREE.Mesh; phase: number; zOff: number }> = []
   for (let i = 0; i < 10; i++) {
     const m = new THREE.Mesh(pool.geo.sphere8, pool.mat.waterFoam)
+    m.userData.dynamic = true
     group.add(m)
     waterfallMist.push({ mesh: m, phase: i * 0.1, zOff: -1.8 + (i % 5) * 0.9 })
   }
@@ -1691,8 +1728,8 @@ function buildSector4NatureReserve(
     // Skip boardwalk entrance west side & waterfall entry east side
     const px = lakeCX + Math.cos(theta) * (lakeRX - 1.1)
     const pz = lakeCZ + Math.sin(theta) * (lakeRZ - 0.9)
-    if (px < 218.5 && pz > 3.5 && pz < 12.5) continue
-    if (px > 252 && pz > 4 && pz < 14) continue
+    if (px < 204.8 && pz > 3.5 && pz < 12.5) continue
+    if (px > 231.5 && pz > 4 && pz < 14) continue
 
     // Reed cluster
     for (let r = 0; r < 3; r++) {
@@ -1712,13 +1749,13 @@ function buildSector4NatureReserve(
     }
   }
 
-  // Woodland Walking Trails (north woods, south park & valley loop — clear of Garden core!)
+  // Woodland Walking Trails (strictly within x ∈ [184, 254], z ∈ [-64, 64] & clear of Garden core!)
   const trails: Array<[number, number, number, number]> = [
-    [158, -62, 42, 3.2], // North woods E-W trail
-    [158, 66, 42, 3.2], // South park E-W trail
-    [192, 0, 3.4, 134], // West valley N-S scenic trail
-    [234, -52, 82, 3.2], // North valley rim trail
-    [234, 64, 82, 3.2], // South valley rim trail
+    [185.6, 0, 3.2, 116], // West valley N-S scenic trail alongside Hangout Garden
+    [218, -50, 68, 3.2], // North valley rim trail
+    [218, 54, 68, 3.2], // South valley rim trail
+    [216, -24, 60, 2.8], // North lakeside overlook trail
+    [216, 36, 60, 2.8], // South lakeside overlook trail
   ]
   for (const [tx, tz, sx, sz] of trails) {
     const tr = addBoxMesh(group, pool, pool.mat.gravel, tx, 0.035, tz, sx, 0.04, sz)
@@ -1727,12 +1764,12 @@ function buildSector4NatureReserve(
 
   // Wildflower Meadow Patches (golden, lavender, crimson, white instanced tufts)
   const meadowCenters: Array<[number, number, number]> = [
-    [198, -36, 11],
-    [204, 42, 12],
-    [264, -38, 12],
-    [156, 62, 12],
-    [156, -58, 11],
-    [262, 48, 11],
+    [196, -37, 8.5],
+    [196, 44, 8.5],
+    [242, -37, 8.5],
+    [242, 44, 8.5],
+    [158, 53, 8.5],
+    [158, -52, 8.5],
   ]
   const flowerPalette = [0xfacc15, 0xa78bfa, 0xf43f5e, 0xf8fafc, 0xfb923c]
   for (let mc = 0; mc < meadowCenters.length; mc++) {
@@ -1750,13 +1787,14 @@ function buildSector4NatureReserve(
 
   // Lush National Park Woodland Groves (strictly clear of lake, boardwalk, meadows & Garden core)
   const isInsideLakeOrPath = (x: number, z: number): boolean => {
-    const nx = (x - lakeCX) / (lakeRX + 6)
-    const nz = (z - lakeCZ) / (lakeRZ + 6)
+    const nx = (x - lakeCX) / (lakeRX + 5)
+    const nz = (z - lakeCZ) / (lakeRZ + 5)
     if (nx * nx + nz * nz < 1.0) return true
-    if (x >= 190 && x <= 220 && z >= 0 && z <= 16) return true
-    if (x >= 250 && x <= 274 && z >= -2 && z <= 20) return true
-    if (Math.abs(x - 192) < 4.5) return true
-    if (Math.abs(z + 52) < 4.5 || Math.abs(z - 64) < 4.5) return true
+    if (x >= 184 && x <= 206 && z >= 0 && z <= 16) return true
+    if (x >= 233 && x <= 255 && z >= -1 && z <= 19) return true
+    if (Math.abs(x - 185.6) < 4.2) return true
+    if (Math.abs(z + 50) < 4.0 || Math.abs(z - 54) < 4.0) return true
+    if (Math.abs(z + 24) < 3.6 || Math.abs(z - 36) < 3.6) return true
     return false
   }
 
@@ -1769,14 +1807,14 @@ function buildSector4NatureReserve(
     let tx: number
     let tz: number
     if (idx < 64) {
-      tx = 188 + u * 92
-      tz = -82 + v * 164
+      tx = 186 + u * 66
+      tz = -60 + v * 120
     } else if (idx < 80) {
-      tx = 136 + u * 44
-      tz = -88 + v * 46 // North woods (z ∈ [-88, -42])
+      tx = 138 + u * 41
+      tz = -64 + v * 24 // North woods (z ∈ [-64, -40])
     } else {
-      tx = 136 + u * 44
-      tz = 43 + v * 46 // South park (z ∈ [43, 89])
+      tx = 138 + u * 41
+      tz = 42 + v * 22 // South park (z ∈ [42, 64])
     }
     if (isInsideLakeOrPath(tx, tz)) continue
     // Keep deer meadow cores open
@@ -1794,12 +1832,12 @@ function buildSector4NatureReserve(
 
   // Trailhead benches & warm lanterns
   for (const [lx, lz] of [
-    [194.5, -48],
-    [194.5, -12],
-    [194.5, 28],
-    [194.5, 62],
-    [156, -60],
-    [156, 64],
+    [188.0, -48],
+    [188.0, -12],
+    [188.0, 28],
+    [188.0, 52],
+    [216, -48],
+    [216, 52],
   ]) {
     addLampPost(lampPoles, lampGlobes, lx, lz, 2.8)
   }
@@ -1821,6 +1859,7 @@ function buildSector4NatureReserve(
   const birds: BirdActor[] = []
   for (let b = 0; b < 10; b++) {
     const root = new THREE.Group()
+    root.userData.dynamic = true
     addBoxMesh(root, pool, pool.mat.birdWhite, 0, 0, 0, 0.34, 0.22, 1.05)
     const leftWing = new THREE.Mesh(pool.geo.box, pool.mat.birdWhite)
     leftWing.scale.set(1.15, 0.08, 0.42)
@@ -1834,10 +1873,10 @@ function buildSector4NatureReserve(
       root,
       leftWing,
       rightWing,
-      centerX: lakeCX + (b % 3 - 1) * 14,
+      centerX: lakeCX + (b % 3 - 1) * 11,
       centerZ: lakeCZ + (b % 2 === 0 ? -8 : 10),
-      rx: 20 + (b % 4) * 8,
-      rz: 16 + (b % 3) * 7,
+      rx: 16 + (b % 4) * 6,
+      rz: 13 + (b % 3) * 5,
       baseY: 14.5 + (b % 5) * 2.2,
       speed: 0.28 + (b % 4) * 0.05,
       phase: (b / 10) * Math.PI * 2,
@@ -1855,6 +1894,7 @@ function buildSector4NatureReserve(
   const swans: SwanActor[] = []
   for (let s = 0; s < 6; s++) {
     const root = new THREE.Group()
+    root.userData.dynamic = true
     addBoxMesh(root, pool, pool.mat.birdWhite, 0, 0.24, 0, 0.56, 0.34, 0.92)
     addBoxMesh(root, pool, pool.mat.birdWhite, 0, 0.62, 0.34, 0.18, 0.56, 0.18)
     addBoxMesh(root, pool, pool.mat.birdWhite, 0, 0.88, 0.44, 0.24, 0.22, 0.3)
@@ -1862,8 +1902,8 @@ function buildSector4NatureReserve(
     group.add(root)
     swans.push({
       root,
-      rx: 7 + (s % 3) * 3.8,
-      rz: 5 + (s % 2) * 3.8,
+      rx: 5.5 + (s % 3) * 3.0,
+      rz: 4.0 + (s % 2) * 3.0,
       speed: (s % 2 === 0 ? 1 : -1) * (0.14 + s * 0.015),
       phase: (s / 6) * Math.PI * 2,
     })
@@ -1876,20 +1916,21 @@ function buildSector4NatureReserve(
   }
   const deerActors: DeerActor[] = []
   const deerSpawns: Array<[number, number, number, boolean]> = [
-    [196, -34, 0.4, true],
-    [200, -38, 2.2, false],
-    [202, 40, -0.7, true],
-    [207, 44, 1.6, false],
-    [262, -36, 2.8, true],
-    [267, -40, 0.6, false],
-    [154, 60, -1.1, true],
-    [159, 64, 1.3, false],
+    [194, -35, 0.4, true],
+    [198, -39, 2.2, false],
+    [194, 42, -0.7, true],
+    [199, 46, 1.6, false],
+    [240, -35, 2.8, true],
+    [245, -39, 0.6, false],
+    [154, 52, -1.1, true],
+    [159, 55, 1.3, false],
   ]
   for (let d = 0; d < deerSpawns.length; d++) {
     const [dx, dz, rotY, hasAntlers] = deerSpawns[d]
     const deer = new THREE.Group()
     deer.position.set(dx, 0, dz)
     deer.rotation.y = rotY
+    deer.userData.dynamic = true
     // Body & slender legs
     addBoxMesh(deer, pool, pool.mat.deerCoat, 0, 1.02, 0, 0.52, 0.54, 1.25, { castShadow: true })
     addBoxMesh(deer, pool, pool.mat.deerBelly, 0, 0.84, 0, 0.44, 0.16, 1.02)
@@ -1901,6 +1942,7 @@ function buildSector4NatureReserve(
     // Articulated grazing neck & head pivot
     const neckPivot = new THREE.Group()
     neckPivot.position.set(0, 1.18, 0.56)
+    neckPivot.userData.dynamic = true
     addBoxMesh(neckPivot, pool, pool.mat.deerCoat, 0, 0.34, 0.12, 0.22, 0.68, 0.24, { rotX: 0.25 })
     addBoxMesh(neckPivot, pool, pool.mat.deerCoat, 0, 0.66, 0.34, 0.24, 0.24, 0.46)
     if (hasAntlers) {
@@ -1921,11 +1963,50 @@ function buildSector4NatureReserve(
   lampPoles.build(pool.geo.box, pool.mat.instancedMetal, group)
   lampGlobes.build(pool.geo.sphere8, pool.mat.lampGlobe, group)
 
+  const seabirdEmitterA = createOwnedSoundEmitter({
+    id: 'macro-east-seabirds-a',
+    kind: 'seabirds',
+    label: 'East Reserve Soaring Egrets A',
+    x: lakeCX,
+    y: 16,
+    z: lakeCZ,
+  })
+  const seabirdEmitterB = createOwnedSoundEmitter({
+    id: 'macro-east-seabirds-b',
+    kind: 'seabirds',
+    label: 'East Reserve Soaring Egrets B',
+    x: lakeCX + 11,
+    y: 18,
+    z: lakeCZ + 8,
+  })
+  const swanEmitter = createOwnedSoundEmitter({
+    id: 'macro-east-swans',
+    kind: 'swans',
+    label: 'Emerald Lake Swimming Swans',
+    x: lakeCX,
+    y: 0.4,
+    z: lakeCZ,
+  })
+  const lakeWaterfallEmitter = createOwnedSoundEmitter({
+    id: 'macro-east-lake-waterfall',
+    kind: 'waterfall',
+    label: 'Emerald Lake Granite Waterfall',
+    x: 238,
+    y: 2.2,
+    z: 9,
+  })
+  group.userData.sectorEmitters = [
+    seabirdEmitterA,
+    seabirdEmitterB,
+    swanEmitter,
+    lakeWaterfallEmitter,
+  ]
+
   return {
     id: 'sector-4-nature-reserve',
     group,
-    boundsSphere: computeSectorBounds(132, 286, 0, 28, -92, 94),
-    animate: (t: number) => {
+    boundsSphere: computeSectorBounds(132, 258, 0, 28, -68, 68),
+    animate: (t: number, dt: number) => {
       // Soaring seabirds / egrets with flapping wings
       for (let i = 0; i < birds.length; i++) {
         const b = birds[i]
@@ -1940,6 +2021,24 @@ function buildSector4NatureReserve(
         b.leftWing.rotation.z = flap
         b.rightWing.rotation.z = -flap
       }
+      if (birds[0]) {
+        updateEmitterTransform(
+          seabirdEmitterA,
+          birds[0].root.position.x,
+          birds[0].root.position.y,
+          birds[0].root.position.z,
+          dt,
+        )
+      }
+      if (birds[5]) {
+        updateEmitterTransform(
+          seabirdEmitterB,
+          birds[5].root.position.x,
+          birds[5].root.position.y,
+          birds[5].root.position.z,
+          dt,
+        )
+      }
 
       // Swimming swans gliding on the Emerald Lake
       for (let i = 0; i < swans.length; i++) {
@@ -1951,6 +2050,15 @@ function buildSector4NatureReserve(
         const dz = Math.cos(ang) * s.rz * Math.sign(s.speed)
         s.root.position.set(x, 0.06 + Math.sin(t * 2.2 + i) * 0.03, z)
         s.root.rotation.y = Math.atan2(dx, dz)
+      }
+      if (swans[0]) {
+        updateEmitterTransform(
+          swanEmitter,
+          swans[0].root.position.x,
+          0.35,
+          swans[0].root.position.z,
+          dt,
+        )
       }
 
       // Grazing deer gentle head nodding
@@ -1965,7 +2073,7 @@ function buildSector4NatureReserve(
         const m = waterfallMist[i]
         const cyc = (t * 0.7 + m.phase) % 1
         m.mesh.position.set(
-          254.0 - cyc * 1.4,
+          236.0 - cyc * 1.4,
           0.35 + Math.sin(cyc * Math.PI) * 1.35,
           9 + m.zOff,
         )
@@ -2503,15 +2611,18 @@ function buildSector7BridgePortals(
       // Orient chevron arrow pointing toward destination
       const yaw = isXTravel ? (dirX >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5) : dirZ >= 0 ? 0 : Math.PI
       chev.rotation.y = yaw
+      chev.userData.dynamic = true
 
       const leftArm = new THREE.Mesh(pool.geo.box, pool.mat.chevronGlow)
       leftArm.position.set(-0.85, 0, -0.35)
       leftArm.rotation.y = -0.52
       leftArm.scale.set(2.05, 0.03, 0.34)
+      leftArm.userData.dynamic = true
       const rightArm = new THREE.Mesh(pool.geo.box, pool.mat.chevronGlow)
       rightArm.position.set(0.85, 0, -0.35)
       rightArm.rotation.y = 0.52
       rightArm.scale.set(2.05, 0.03, 0.34)
+      rightArm.userData.dynamic = true
       chev.add(leftArm, rightArm)
       group.add(chev)
       chevronMeshes.push({ mesh: leftArm, stepIndex: step }, { mesh: rightArm, stepIndex: step })
@@ -2555,11 +2666,11 @@ export function buildMacroCityAndNatureZones(builder: MicroVoxelBuilder): MacroC
   const disposableTextures: THREE.Texture[] = []
   const emissiveSignMats: THREE.MeshStandardMaterial[] = []
 
-  const pool = createSharedPool()
+  const sharedMats = createSharedMaterials()
 
   const sectors: RegionalSector[] = [
     buildSector1WestCBD(
-      pool,
+      createSectorPool(sharedMats),
       builder,
       colliders,
       walkableMeshes,
@@ -2567,28 +2678,28 @@ export function buildMacroCityAndNatureZones(builder: MicroVoxelBuilder): MacroC
       emissiveSignMats,
     ),
     buildSector2GoogleAICampus(
-      pool,
+      createSectorPool(sharedMats),
       colliders,
       walkableMeshes,
       disposableTextures,
       emissiveSignMats,
     ),
     buildSector3IndustrialZone(
-      pool,
+      createSectorPool(sharedMats),
       colliders,
       walkableMeshes,
       disposableTextures,
       emissiveSignMats,
     ),
     buildSector4NatureReserve(
-      pool,
+      createSectorPool(sharedMats),
       colliders,
       walkableMeshes,
       disposableTextures,
       emissiveSignMats,
     ),
     buildSector5SWUniversityTown(
-      pool,
+      createSectorPool(sharedMats),
       builder,
       colliders,
       walkableMeshes,
@@ -2596,22 +2707,66 @@ export function buildMacroCityAndNatureZones(builder: MicroVoxelBuilder): MacroC
       emissiveSignMats,
     ),
     buildSector6SEBiotechPark(
-      pool,
+      createSectorPool(sharedMats),
       colliders,
       walkableMeshes,
       disposableTextures,
       emissiveSignMats,
     ),
     buildSector7BridgePortals(
-      pool,
+      createSectorPool(sharedMats),
       portalHitMeshes,
       disposableTextures,
       emissiveSignMats,
     ),
   ]
 
+  const walkableSet = new Set<THREE.Object3D>(walkableMeshes)
+  const batchedWalkables = new Set<THREE.Object3D>()
+
   for (let i = 0; i < sectors.length; i++) {
     rootGroup.add(sectors[i].group)
+    const { mergedWalkables } = batchStaticMeshesInGroup(sectors[i].group, {
+      sectorSize: 80,
+      walkableSet,
+    })
+    for (let w = 0; w < mergedWalkables.length; w++) {
+      batchedWalkables.add(mergedWalkables[w])
+    }
+  }
+  for (const remaining of walkableSet) {
+    batchedWalkables.add(remaining)
+  }
+  const finalWalkableMeshes = Array.from(batchedWalkables)
+
+  const soundEmitters: OwnedSoundEmitter[] = [
+    createOwnedSoundEmitter({
+      id: 'macro-north-ai-cooling-plant',
+      kind: 'datacenter',
+      label: 'Google AI 16-Cell Cooling Plant',
+      x: -47,
+      y: 4.5,
+      z: -115,
+    }),
+    createOwnedSoundEmitter({
+      id: 'macro-north-ai-substation',
+      kind: 'quantum',
+      label: '400kV High-Voltage Substation',
+      x: 33.8,
+      y: 3.5,
+      z: -115,
+    }),
+  ]
+  for (let i = 0; i < sectors.length; i++) {
+    const secEmitters = sectors[i].group.userData.sectorEmitters as
+      | OwnedSoundEmitter[]
+      | undefined
+    if (secEmitters) soundEmitters.push(...secEmitters)
+    sectors[i].group.traverse((obj) => {
+      if (obj.userData.audioEmitter) {
+        soundEmitters.push(obj.userData.audioEmitter as OwnedSoundEmitter)
+      }
+    })
   }
 
   const update = (
@@ -2624,32 +2779,36 @@ export function buildMacroCityAndNatureZones(builder: MicroVoxelBuilder): MacroC
     const nf = Math.max(0, Math.min(1, nightFactor))
 
     // Smoothly ramp all shared night-emissive material pools
-    pool.mat.officeWindowWarm.emissiveIntensity = 0.06 + nf * 1.48
-    pool.mat.officeWindowCool.emissiveIntensity = 0.05 + nf * 1.28
-    pool.mat.shopWindow.emissiveIntensity = 0.18 + nf * 1.62
-    pool.mat.lampGlobe.emissiveIntensity = 0.14 + nf * 2.25
-    pool.mat.skylight.emissiveIntensity = 0.08 + nf * 1.38
-    pool.mat.biotechLabWindow.emissiveIntensity = 0.12 + nf * 1.42
-    pool.mat.chevronGlow.emissiveIntensity = 0.58 + nf * 1.32
+    sharedMats.officeWindowWarm.emissiveIntensity = 0.06 + nf * 1.48
+    sharedMats.officeWindowCool.emissiveIntensity = 0.05 + nf * 1.28
+    sharedMats.shopWindow.emissiveIntensity = 0.18 + nf * 1.62
+    sharedMats.lampGlobe.emissiveIntensity = 0.14 + nf * 2.25
+    sharedMats.skylight.emissiveIntensity = 0.08 + nf * 1.38
+    sharedMats.biotechLabWindow.emissiveIntensity = 0.12 + nf * 1.42
+    sharedMats.chevronGlow.emissiveIntensity = 0.58 + nf * 1.32
 
     const beaconBlink = 0.35 + 0.65 * Math.max(0, Math.sin(t * 3.8))
-    pool.mat.beaconRed.emissiveIntensity = (0.35 + nf * 1.85) * beaconBlink
+    sharedMats.beaconRed.emissiveIntensity = (0.35 + nf * 1.85) * beaconBlink
 
     const signEmissive = 0.45 + nf * 1.35
     for (let i = 0; i < emissiveSignMats.length; i++) {
       emissiveSignMats[i].emissiveIntensity = signEmissive
     }
 
-    // Per-sector frustum & distance culling (> 620m) + animated updates only for visible sectors
+    // Per-sector frustum & distance culling (> 620m) + animated updates only for visible sectors (or nearby <= 95m for live crane/wildlife 3D audio!)
     for (let i = 0; i < sectors.length; i++) {
       const sector = sectors[i]
+      const distEdge = camPos
+        ? camPos.distanceTo(sector.boundsSphere.center) - sector.boundsSphere.radius
+        : 0
       const frustumCulled = viewFrustum ? !viewFrustum.intersectsSphere(sector.boundsSphere) : false
-      const distCulled = camPos
-        ? camPos.distanceTo(sector.boundsSphere.center) - sector.boundsSphere.radius > 620
-        : false
+      const distCulled = distEdge > 620
 
       if (frustumCulled || distCulled) {
         sector.group.visible = false
+        if (sector.animate && distEdge <= 95) {
+          sector.animate(t, dt, nf)
+        }
         continue
       }
 
@@ -2663,9 +2822,10 @@ export function buildMacroCityAndNatureZones(builder: MicroVoxelBuilder): MacroC
   return {
     group: rootGroup,
     colliders,
-    walkableMeshes,
+    walkableMeshes: finalWalkableMeshes,
     portalHitMeshes,
     disposableTextures,
+    soundEmitters,
     update,
   }
 }

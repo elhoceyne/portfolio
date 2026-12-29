@@ -9,6 +9,8 @@ use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\EducationController;
 use App\Http\Controllers\Api\PublicationController;
 use App\Http\Controllers\Api\PortfolioOverviewController;
+use App\Http\Controllers\Api\PortfolioProfileController;
+use App\Models\AppBenchmark;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/send-code', [AuthController::class, 'sendCode']);
@@ -20,7 +22,21 @@ Route::get('/blogs/{slug}', [BlogController::class, 'show']);
 Route::get('/tags', [TagController::class, 'index']);
 
 // Public portfolio content routes
+Route::get('/portfolio/profile', [PortfolioProfileController::class, 'show']);
 Route::get('/portfolio/overview', PortfolioOverviewController::class);
+Route::get('/portfolio/benchmarks', function () {
+    $rows = AppBenchmark::orderBy('warm_median_ms')
+        ->orderBy('sort_order')
+        ->get()
+        ->map(fn (AppBenchmark $b) => $b->toTelemetryArray())
+        ->values();
+
+    return response()->json([
+        'benchmarks' => $rows,
+        'totalLiveApps' => $rows->where('ok', true)->count(),
+        'totalVerifiedRequests' => $rows->sum('verifiedRequestsExecuted'),
+    ]);
+});
 Route::get('/portfolio/experiences', [ExperienceController::class, 'index']);
 Route::get('/portfolio/experiences/{experience}', [ExperienceController::class, 'show']);
 Route::get('/portfolio/projects', [ProjectController::class, 'index']);
@@ -43,6 +59,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/blogs', [BlogController::class, 'store']);
     Route::put('/blogs/{blog}', [BlogController::class, 'update']);
     Route::delete('/blogs/{blog}', [BlogController::class, 'destroy']);
+
+    // Portfolio profile header & contact links (authenticated)
+    Route::put('/portfolio/profile', [PortfolioProfileController::class, 'update']);
 
     // Portfolio content CRUD (authenticated)
     Route::post('/portfolio/experiences', [ExperienceController::class, 'store']);

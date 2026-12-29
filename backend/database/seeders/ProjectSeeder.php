@@ -276,7 +276,7 @@ class ProjectSeeder extends Seeder
                 'architecture_summary' => '4-actor 3-container Dokploy stack across 2 services: QFF-26 + QTC Next.js apps, hardened BetterAuth, PostgreSQL 16, and IBM Quantum labs.',
                 'link' => 'https://qff-26.kodotiq.com',
                 'live_url' => 'https://qff-26.kodotiq.com',
-                'repo_url' => null,
+                'repo_url' => 'https://github.com/Quantum-Technology-Club/qtc-website',
                 'video_url' => '/videos/qff-26-qtc.mp4',
                 'poster_url' => '/videos/qff-26-qtc-poster.webp',
                 'is_live' => true,

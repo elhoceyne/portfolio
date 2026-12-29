@@ -36,7 +36,11 @@ import {
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
-import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import {
+  useEditionHref,
+  usePortfolioProfile,
+} from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { ClientBenchmarkShowcase } from '@/components/portfolio/shared/client-benchmark-showcase'
 import { cn } from '@/lib/utils'
@@ -747,6 +751,7 @@ export function Edition05SwissVermilion({
 }: PortfolioDesignViewProps) {
   const prefersReduced = useReducedMotion()
   const editionHref = useEditionHref()
+  const profile = usePortfolioProfile()
   const rowBtnRefs = useRef<Array<HTMLButtonElement | null>>([])
   const careerBtnRefs = useRef<Array<HTMLButtonElement | null>>([])
   const researchTabRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -1864,46 +1869,66 @@ export function Edition05SwissVermilion({
 
         {/* 10. Bespoke Swiss Footer */}
         <footer className="border-t border-[#181818] bg-[#FFFFFF]">
-          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-8 text-xs sm:flex-row sm:items-center sm:px-6">
-            <div className="flex items-center gap-2.5 font-mono">
-              <span className="h-2 w-2 shrink-0 bg-[#C9331D]" aria-hidden="true" />
-              <span className="font-semibold text-[#111111] uppercase">Souala Elhoussine</span>
-              <span className="text-[#4A4A46]" aria-hidden="true">
-                /
-              </span>
-              <span className="text-[#4A4A46]">Algiers &amp; Remote</span>
+          <div className="mx-auto max-w-6xl space-y-5 px-4 py-8 text-xs sm:px-6">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-2.5 font-mono">
+                <span className="h-2 w-2 shrink-0 bg-[#C9331D]" aria-hidden="true" />
+                <span className="font-semibold text-[#111111] uppercase">{profile.full_name}</span>
+                <span className="text-[#4A4A46]" aria-hidden="true">
+                  /
+                </span>
+                <span className="text-[#4A4A46]">{profile.location}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono">
+                {profile.email && (
+                  <a
+                    href={`mailto:${profile.email}`}
+                    className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
+                  >
+                    {profile.email}
+                  </a>
+                )}
+                {profile.github_url && (
+                  <a
+                    href={profile.github_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
+                  >
+                    GitHub
+                  </a>
+                )}
+                {profile.linkedin_url && (
+                  <a
+                    href={profile.linkedin_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
+                  >
+                    LinkedIn
+                  </a>
+                )}
+                {profile.scholar_url && (
+                  <a
+                    href={profile.scholar_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
+                  >
+                    Scholar
+                  </a>
+                )}
+                <Link
+                  href={editionHref('/bio')}
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
+                >
+                  Bio
+                </Link>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono">
-              <a
-                href="mailto:e.souala@esi-sba.dz"
-                className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
-              >
-                e.souala@esi-sba.dz
-              </a>
-              <a
-                href="https://github.com/elhoceyne"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
-              >
-                GitHub
-              </a>
-              <a
-                href="https://www.linkedin.com/in/elhoceyne/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
-              >
-                LinkedIn
-              </a>
-              <Link
-                href={editionHref('/bio')}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center px-2 text-[#111111] transition-colors hover:text-[#C9331D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9331D]"
-              >
-                Bio
-              </Link>
-            </div>
+            <BmcFooterSupport edition="swiss-vermilion" variant="editorial" />
           </div>
         </footer>
       </div>

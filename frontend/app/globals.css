@@ -6,6 +6,10 @@
 :root,
 .light {
   color-scheme: light;
+  --font-plus-jakarta: 'Plus Jakarta Sans';
+  --font-space-grotesk: 'Space Grotesk';
+  --font-instrument-serif: 'Instrument Serif';
+  --font-ibm-plex-mono: 'IBM Plex Mono';
   --background: #faf9f5;
   --foreground: #141413;
   --card: #ffffff;

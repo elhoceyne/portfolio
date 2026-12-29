@@ -29,12 +29,14 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { blogApi, tagApi, type BlogData, type TagData } from '@/lib/api'
+import { formatCompactCount, resolveAppScalingMetrics } from '@/lib/portfolio-data'
 import {
   getOssEcosystemLabel,
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
 import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { SystemArchitectureDiagram } from '@/components/portfolio/shared/system-architecture-diagram'
 
@@ -266,15 +268,46 @@ export function Edition08GamepadConsole({
       liveApps && liveApps.length > 0
         ? liveApps
             .filter((a) => a.ok && a.warmMedianMs > 0)
-            .map((a) => ({
+            .map((a) => {
+              const scaling = resolveAppScalingMetrics(a)
+              return {
+                slug: a.slug,
+                name: a.name.replace(/ \(.+\)/, ''),
+                ms: Math.round(a.warmMedianMs),
+                url: a.url,
+                containers: a.containers,
+                activeUsers: scaling.activeUsersCapacity,
+                totalUsers: scaling.totalUsersCapacity,
+                dailyRequests: scaling.dailyRequestsCapacity,
+              }
+            })
+        : FALLBACK_LIVE_APPS.map((a) => {
+            const scaling = resolveAppScalingMetrics({
               slug: a.slug,
-              name: a.name.replace(/ \(.+\)/, ''),
-              ms: Math.round(a.warmMedianMs),
+              name: a.name,
               url: a.url,
+              cluster: 'Kodotiq VPS',
               containers: a.containers,
-            }))
-        : FALLBACK_LIVE_APPS
-    return [...source].sort((a, b) => a.ms - b.ms).slice(0, 10)
+              note: '',
+              status: 200,
+              ok: true,
+              coldMs: a.ms * 2,
+              warmTtfbMedianMs: a.ms,
+              warmMedianMs: a.ms,
+              warmP95Ms: Math.round(a.ms * 1.3),
+              payloadBytes: 4096,
+              tlsProtocol: 'TLSv1.3',
+              encoding: 'gzip',
+              checkedAt: '',
+            })
+            return {
+              ...a,
+              activeUsers: scaling.activeUsersCapacity,
+              totalUsers: scaling.totalUsersCapacity,
+              dailyRequests: scaling.dailyRequestsCapacity,
+            }
+          })
+    return [...source].sort((a, b) => a.ms - b.ms).slice(0, 12)
   }, [liveApps])
 
   const autohubMs = useMemo(
@@ -1514,6 +1547,9 @@ export function Edition08GamepadConsole({
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
+                                <div className="mt-1 font-mono text-[9.5px] text-[#94A3B8]">
+                                  {formatCompactCount(app.activeUsers)} active · {formatCompactCount(app.totalUsers)} users/d · {formatCompactCount(app.dailyRequests)} req/d
+                                </div>
                               </div>
                             )
                           })}
@@ -2359,14 +2395,17 @@ export function Edition08GamepadConsole({
                   <span className="truncate">
                     ▲▼/◄► System · L1/R1 Cartridge · A Arch · X Case Study · B Back
                   </span>
-                  <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex">
-                    <Layers className="h-3 w-3 text-[#38F28D]" aria-hidden="true" />
-                    <span
-                      className={cn(pressedBtn ? 'font-bold text-[#38F28D]' : 'text-[#64748B]')}
-                    >
-                      {pressedBtn ? `INPUT:${pressedBtn}` : 'IPS 60Hz · 8 CARTRIDGES'}
+                  <div className="flex shrink-0 items-center gap-2">
+                    <BmcFooterSupport edition="gamepad-console" variant="compact-hud" />
+                    <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex">
+                      <Layers className="h-3 w-3 text-[#38F28D]" aria-hidden="true" />
+                      <span
+                        className={cn(pressedBtn ? 'font-bold text-[#38F28D]' : 'text-[#64748B]')}
+                      >
+                        {pressedBtn ? `INPUT:${pressedBtn}` : 'IPS 60Hz · 8 CARTRIDGES'}
+                      </span>
                     </span>
-                  </span>
+                  </div>
                 </footer>
               </main>
             </div>

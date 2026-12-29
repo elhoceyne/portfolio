@@ -27,13 +27,18 @@ import {
   Zap,
 } from 'lucide-react'
 import type { EducationData, ExperienceData, ProjectData, PublicationData } from '@/lib/api'
+import { formatCompactCount, resolveAppScalingMetrics } from '@/lib/portfolio-data'
 import type { PortfolioStressReport } from '@/components/portfolio/benchmark-observatory'
 import {
   getOssEcosystemLabel,
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
-import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import {
+  useEditionHref,
+  usePortfolioProfile,
+} from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { cn } from '@/lib/utils'
 
@@ -562,6 +567,7 @@ export function Edition10FlipTileWall({
 }: PortfolioDesignViewProps) {
   const reducedMotion = Boolean(useReducedMotion())
   const editionHref = useEditionHref()
+  const profile = usePortfolioProfile()
 
   const [activeProjectIndex, setActiveProjectIndex] = useState(0)
   const [activeDrawer, setActiveDrawer] = useState<WallDrawerId | null>(null)
@@ -605,14 +611,45 @@ export function Edition10FlipTileWall({
       liveApps && liveApps.length > 0
         ? liveApps
             .filter((a) => a.ok && a.warmMedianMs > 0)
-            .map((a) => ({
+            .map((a) => {
+              const scaling = resolveAppScalingMetrics(a)
+              return {
+                slug: a.slug,
+                name: a.name.replace(/ \(.+\)/, ''),
+                ms: Math.round(a.warmMedianMs),
+                url: a.url,
+                containers: a.containers,
+                activeUsers: scaling.activeUsersCapacity,
+                totalUsers: scaling.totalUsersCapacity,
+                dailyRequests: scaling.dailyRequestsCapacity,
+              }
+            })
+        : DEFAULT_BENCHMARK_APPS.map((a) => {
+            const scaling = resolveAppScalingMetrics({
               slug: a.slug,
-              name: a.name.replace(/ \(.+\)/, ''),
-              ms: Math.round(a.warmMedianMs),
+              name: a.name,
               url: a.url,
+              cluster: 'Kodotiq VPS',
               containers: a.containers,
-            }))
-        : DEFAULT_BENCHMARK_APPS
+              note: '',
+              status: 200,
+              ok: true,
+              coldMs: a.ms * 2,
+              warmTtfbMedianMs: a.ms,
+              warmMedianMs: a.ms,
+              warmP95Ms: Math.round(a.ms * 1.3),
+              payloadBytes: 4096,
+              tlsProtocol: 'TLSv1.3',
+              encoding: 'gzip',
+              checkedAt: '',
+            })
+            return {
+              ...a,
+              activeUsers: scaling.activeUsersCapacity,
+              totalUsers: scaling.totalUsersCapacity,
+              dailyRequests: scaling.dailyRequestsCapacity,
+            }
+          })
     return [...source].sort((a, b) => a.ms - b.ms)
   }, [liveApps])
 
@@ -1427,14 +1464,14 @@ export function Edition10FlipTileWall({
                 <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
               </Link>
               <a
-                href="mailto:e.souala@esi-sba.dz"
+                href={`mailto:${profile.email}`}
                 className="inline-flex items-center justify-between border-2 border-[#111111] bg-[#F2EFE6] px-2 py-1 font-mono text-[10px] font-black uppercase text-[#111111] transition-colors hover:bg-[#111111] hover:text-[#FFFFFF]"
               >
                 <span className="truncate">EMAIL</span>
                 <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
               <a
-                href="https://github.com/elhoceyne"
+                href={profile.github_url || 'https://github.com/elhoceyne'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-between border-2 border-[#111111] bg-[#111111] px-2 py-1 font-mono text-[10px] font-black uppercase text-[#FFFFFF] transition-colors hover:bg-[#38D878] hover:text-[#111111]"
@@ -1442,6 +1479,9 @@ export function Edition10FlipTileWall({
                 <span className="truncate">GITHUB</span>
                 <Github className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
+            </div>
+            <div className="mt-1.5 flex items-center justify-end">
+              <BmcFooterSupport edition="flip-tile-wall" variant="compact-hud" />
             </div>
           </footer>
         </div>
@@ -1709,7 +1749,16 @@ function BenchmarksDrawerContent({
   onRerunRace,
   onOpenRawBenchmarks,
 }: {
-  benchmarkApps: Array<{ slug: string; name: string; ms: number; url: string; containers: number }>
+  benchmarkApps: Array<{
+    slug: string
+    name: string
+    ms: number
+    url: string
+    containers: number
+    activeUsers: number
+    totalUsers: number
+    dailyRequests: number
+  }>
   fastestMs: number
   reqPerSec: number
   stressReport?: PortfolioStressReport | null
@@ -1860,6 +1909,9 @@ function BenchmarksDrawerContent({
                     style={{ width: `${pct}%` }}
                     className="h-full bg-[#1D4F91] group-hover:bg-[#111111]"
                   />
+                </div>
+                <div className="font-mono text-[10px] font-bold text-[#111111]/75">
+                  {formatCompactCount(app.activeUsers)} active · {formatCompactCount(app.totalUsers)} users/d · {formatCompactCount(app.dailyRequests)} req/d
                 </div>
               </a>
             )

@@ -12,7 +12,9 @@ import {
   Flame,
   Flower2,
   Footprints,
+  Gamepad2,
   Hand,
+  Lock,
   LogIn,
   LogOut,
   MapPin,
@@ -24,24 +26,29 @@ import {
   Network,
   Orbit,
   Plus,
+  Radio,
   RotateCcw,
   Send,
   Sparkles,
   Sun,
   Trash2,
   Trees,
+  Unlock,
   Users,
   Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react'
 import type { ProjectData, PublicationData } from '@/lib/api'
+import { formatCompactCount, resolveAppScalingMetrics } from '@/lib/portfolio-data'
 import {
   getOssEcosystemLabel,
   splitPortfolioTaxonomy,
   type PortfolioDesignViewProps,
 } from '@/components/portfolio/shared/types'
 import { useEditionHref } from '@/components/portfolio/shared/edition-context'
+import { BmcFooterSupport } from '@/components/portfolio/shared/bmc-footer-support'
 import { E2EVideoStage } from '@/components/portfolio/shared/e2e-video-stage'
 import { cn } from '@/lib/utils'
 import {
@@ -101,8 +108,17 @@ import {
 } from './soualaisland-dioramas-south-east'
 import { buildCityHighwaysAndTraffic } from './soualaisland-highways'
 import { buildMacroCityAndNatureZones } from './soualaisland-macro-city-zones'
-import { buildNaturalArchipelagoTerrain } from './soualaisland-natural-terrain'
+import {
+  buildNaturalArchipelagoTerrain,
+  isNaturalTerrainTeleportSafe,
+} from './soualaisland-natural-terrain'
 import { buildProjectNpcScenarios } from './soualaisland-npc-scenarios'
+import { batchStaticMeshesInGroup } from './soualaisland-static-batcher'
+import {
+  SpatialWorldAudioEngine,
+  createOwnedSoundEmitter,
+  type SpatialAudioDiagnostics,
+} from './soualaisland-spatial-audio'
 
 interface RemotePlayerState {
   id: string
@@ -316,11 +332,11 @@ function createCelestialGlowTexture(
   return tex
 }
 
-function createPhotorealisticLunarTexture(): THREE.DataTexture {
+function createPhotorealisticLunarTexture(width = 1024): THREE.DataTexture {
   // Pre-baked once at startup in true 3D spherical coordinates (zero polar distortion, zero UV seams,
   // zero circular polka-dot basins, zero per-frame GPU Voronoi loops!)
-  const W = 1024
-  const H = 512
+  const W = width
+  const H = Math.max(128, Math.floor(width / 2))
   const data = new Uint8Array(W * H * 4)
 
   const hash3i = (ix: number, iy: number, iz: number): number => {
@@ -800,6 +816,11 @@ export function Edition07GeminislandVoxel({
     y: number
   } | null>(null)
   const [nearbyLandmark, setNearbyLandmark] = useState<LandmarkMeta | null>(null)
+  const [pointerLocked, setPointerLocked] = useState(false)
+  const [lockToastVisible, setLockToastVisible] = useState(false)
+  const [isTouchDevice, setIsTouchDevice] = useState(false)
+  const [touchSprintActive, setTouchSprintActive] = useState(false)
+  const [joystickKnob, setJoystickKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
   const [algiersTime, setAlgiersTime] = useState<string>('12:00')
   const [raceRunId, setRaceRunId] = useState(0)
   const [raceAnimating, setRaceAnimating] = useState(true)
@@ -829,6 +850,7 @@ export function Edition07GeminislandVoxel({
   const [micError, setMicError] = useState<string | null>(null)
   const [hearingPeerCount, setHearingPeerCount] = useState(0)
   const [insideBuilding, setInsideBuilding] = useState<EnterableBuilding | null>(null)
+  const [worldSoundEnabled, setWorldSoundEnabled] = useState(true)
 
   const onlineCount = remotePlayers.length + 1
 
@@ -850,7 +872,20 @@ export function Edition07GeminislandVoxel({
   const activeDistrictRef = useRef<DistrictId>(activeDistrict)
   const activeProjectSlugRef = useRef<string>(activeProjectSlug)
   const nearbyLandmarkRef = useRef<LandmarkMeta | null>(null)
+  const pointerLockedRef = useRef(false)
   const triggerDayNightTransitionRef = useRef<((nextNight: boolean) => void) | null>(null)
+  const togglePointerLockRef = useRef<((forceState?: boolean) => void) | null>(null)
+  const toggleGameModeRef = useRef<((wantLock?: boolean) => void) | null>(null)
+  const recentreRef = useRef<(() => void) | null>(null)
+  const dispatchEchoRef = useRef<
+    ((x?: number, y?: number, z?: number, colorHex?: string, isSelf?: boolean) => void) | null
+  >(null)
+  const selfEchoFlashUntilRef = useRef<number>(0)
+  const worldSoundEnabledRef = useRef<boolean>(true)
+  const spatialAudioRef = useRef<SpatialWorldAudioEngine | null>(null)
+  const touchJoystickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const touchSprintRef = useRef(false)
+  const touchJumpQueuedRef = useRef(false)
 
   const selfIdRef = useRef(selfId)
   const selfProfileRef = useRef({ name: selfName, jacketColor: selfJacket, hat: selfHat })
@@ -956,18 +991,48 @@ export function Edition07GeminislandVoxel({
 
   const liveBenchmarkApps = useMemo(() => {
     if (liveApps && liveApps.length > 0) {
-      return liveApps.slice(0, 10).map((app) => ({
+      return liveApps.slice(0, 12).map((app) => {
+        const scaling = resolveAppScalingMetrics(app)
+        return {
+          slug: app.slug,
+          name: app.name,
+          ms: Math.round(app.warmMedianMs),
+          url: app.url,
+          containers: app.containers ?? 2,
+          activeUsers: scaling.activeUsersCapacity,
+          totalUsers: scaling.totalUsersCapacity,
+          dailyRequests: scaling.dailyRequestsCapacity,
+        }
+      })
+    }
+    return DEFAULT_LIVE_APPS.map((app) => {
+      const ms = Math.round(latencyMap[app.slug] ?? app.ms)
+      const scaling = resolveAppScalingMetrics({
         slug: app.slug,
         name: app.name,
-        ms: Math.round(app.warmMedianMs),
         url: app.url,
-        containers: app.containers ?? 2,
-      }))
-    }
-    return DEFAULT_LIVE_APPS.map((app) => ({
-      ...app,
-      ms: Math.round(latencyMap[app.slug] ?? app.ms),
-    }))
+        cluster: 'Kodotiq VPS',
+        containers: app.containers,
+        note: '',
+        status: 200,
+        ok: true,
+        coldMs: ms * 2,
+        warmTtfbMedianMs: ms,
+        warmMedianMs: ms,
+        warmP95Ms: Math.round(ms * 1.3),
+        payloadBytes: 4096,
+        tlsProtocol: 'TLSv1.3',
+        encoding: 'gzip',
+        checkedAt: '',
+      })
+      return {
+        ...app,
+        ms,
+        activeUsers: scaling.activeUsersCapacity,
+        totalUsers: scaling.totalUsersCapacity,
+        dailyRequests: scaling.dailyRequestsCapacity,
+      }
+    })
   }, [liveApps, latencyMap])
 
   const fastestMs = useMemo(() => {
@@ -1103,6 +1168,23 @@ export function Edition07GeminislandVoxel({
   useEffect(() => {
     handleToggleDayNightRef.current = handleToggleDayNight
   }, [handleToggleDayNight])
+
+  const handleToggleWorldSound = useCallback(() => {
+    setWorldSoundEnabled((prev) => {
+      const next = !prev
+      worldSoundEnabledRef.current = next
+      spatialAudioRef.current?.setEnabled(next)
+      if (next) {
+        spatialAudioRef.current?.unlockFromGesture()
+      }
+      return next
+    })
+  }, [])
+
+  const handleToggleWorldSoundRef = useRef(handleToggleWorldSound)
+  useEffect(() => {
+    handleToggleWorldSoundRef.current = handleToggleWorldSound
+  }, [handleToggleWorldSound])
 
   const handleRecentre = useCallback(() => {
     flyCameraTo(OVERVIEW_CAMERA)
@@ -2117,6 +2199,19 @@ export function Edition07GeminislandVoxel({
             return
           }
 
+          if (msg.type === 'echo') {
+            const existing = remotePlayersRef.current.get(sender)
+            const ex = typeof msg.x === 'number' ? msg.x : existing?.x ?? 0
+            const ey = typeof msg.y === 'number' ? msg.y : existing?.y ?? 0
+            const ez = typeof msg.z === 'number' ? msg.z : existing?.z ?? 0
+            const col =
+              typeof msg.color === 'string' && msg.color
+                ? msg.color
+                : existing?.jacketColor || '#38BDF8'
+            dispatchEchoRef.current?.(ex, ey, ez, col, false)
+            return
+          }
+
           if (msg.type === 'chat') {
             const existing = remotePlayersRef.current.get(sender)
             if (existing) {
@@ -2423,6 +2518,21 @@ export function Edition07GeminislandVoxel({
           return
         }
 
+        if (msg.type === 'player_echo') {
+          const pid = String(msg.id || '')
+          if (!pid || pid === selfIdRef.current) return
+          const existing = remotePlayersRef.current.get(pid)
+          const ex = typeof msg.x === 'number' ? msg.x : existing?.x ?? 0
+          const ey = typeof msg.y === 'number' ? msg.y : existing?.y ?? 0
+          const ez = typeof msg.z === 'number' ? msg.z : existing?.z ?? 0
+          const col =
+            typeof msg.color === 'string' && msg.color
+              ? msg.color
+              : existing?.jacketColor || '#38BDF8'
+          dispatchEchoRef.current?.(ex, ey, ez, col, false)
+          return
+        }
+
         if (msg.type === 'player_chat') {
           const pid = String(msg.id || '')
           const text = String(msg.text || '')
@@ -2549,30 +2659,48 @@ export function Edition07GeminislandVoxel({
     const container = mountRef.current
     if (!container) return
 
+    const isSmallScreen = window.innerWidth < 900 || window.innerHeight < 620
+    const isTouchPrimary =
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches) ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && window.innerWidth < 1024)
+    const deviceMem =
+      typeof navigator !== 'undefined' && 'deviceMemory' in navigator
+        ? ((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8)
+        : 8
+    const isMobileTier = isSmallScreen || isTouchPrimary || deviceMem <= 4
+    setIsTouchDevice(isTouchPrimary)
+
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !isMobileTier,
         alpha: false,
-        powerPreference: 'high-performance',
-        outputBufferType: THREE.HalfFloatType,
+        powerPreference: isMobileTier ? 'default' : 'high-performance',
+        ...(isMobileTier ? {} : { outputBufferType: THREE.HalfFloatType }),
       })
     } catch {
       setWebglFailed(true)
       return
     }
 
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault()
+    }
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false)
+
     const disposableTextures: THREE.Texture[] = []
 
     const scene = new THREE.Scene()
     const bgSkyColor = new THREE.Color(0x9ad9f9)
     scene.background = bgSkyColor
-    const fog = new THREE.FogExp2(0x9ad9f9, 0.00118)
+    const fog = new THREE.FogExp2(0x9ad9f9, isMobileTier ? 0.00185 : 0.00124)
     scene.fog = fog
 
     let viewW = container.clientWidth || window.innerWidth
     let viewH = container.clientHeight || window.innerHeight
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    const maxDpr = isMobileTier ? 1.25 : 1.5
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr))
     renderer.setSize(viewW, viewH)
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
@@ -2580,23 +2708,25 @@ export function Edition07GeminislandVoxel({
     renderer.toneMappingExposure = 1.06
     container.appendChild(renderer.domElement)
 
-    const camera = new THREE.PerspectiveCamera(42, viewW / Math.max(1, viewH), 0.3, 2400)
+    const baseFov = isSmallScreen && viewW < viewH ? 52 : 42
+    const camera = new THREE.PerspectiveCamera(baseFov, viewW / Math.max(1, viewH), 0.3, 2400)
 
-    // Lighting — Camera-Tracked Dynamic Directional Shadow Frustum (±185m, texel-snapped)
-    // Only renders shadows for the visible sector around the camera focus!
+    // Lighting — Camera-Tracked Dynamic Directional Shadow Frustum (mobile: 1024, desktop: 2048 ±145m)
     const hemiLight = new THREE.HemisphereLight(0xeef9ff, 0x4d8b3e, 1.05)
     scene.add(hemiLight)
 
     const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.85)
     sunLight.position.set(80, 150, 80)
     sunLight.castShadow = true
-    sunLight.shadow.mapSize.set(4096, 4096)
+    const shadowRes = isMobileTier ? 1024 : 2048
+    const shadowSpan = isMobileTier ? 115 : 145
+    sunLight.shadow.mapSize.set(shadowRes, shadowRes)
     sunLight.shadow.camera.near = 10
-    sunLight.shadow.camera.far = 540
-    sunLight.shadow.camera.left = -185
-    sunLight.shadow.camera.right = 185
-    sunLight.shadow.camera.top = 185
-    sunLight.shadow.camera.bottom = -185
+    sunLight.shadow.camera.far = 480
+    sunLight.shadow.camera.left = -shadowSpan
+    sunLight.shadow.camera.right = shadowSpan
+    sunLight.shadow.camera.top = shadowSpan
+    sunLight.shadow.camera.bottom = -shadowSpan
     sunLight.shadow.bias = -0.00045
     scene.add(sunLight)
     scene.add(sunLight.target)
@@ -2606,8 +2736,8 @@ export function Edition07GeminislandVoxel({
     scene.add(rimLight)
 
     // =========================================================================
-    // OPTICAL LONG-DISTANCE VISION BLUR + AERIAL PERSPECTIVE POST-EFFECT
-    // (Uses Three.js 0.188 native WebGLOutput 4x MSAA color + resolved DepthTexture!)
+    // OPTICAL LONG-DISTANCE VISION BLUR + AERIAL PERSPECTIVE POST-EFFECT (DESKTOP)
+    // (Skipped on Mobile Tier to save ~150MB HalfFloat FBO VRAM — uses FogExp2!)
     // =========================================================================
     const fsBlurGeo = new THREE.BufferGeometry()
     fsBlurGeo.setAttribute(
@@ -2623,8 +2753,8 @@ export function Edition07GeminislandVoxel({
         uTexelSize: { value: new THREE.Vector2(1 / Math.max(1, viewW), 1 / Math.max(1, viewH)) },
         uNear: { value: camera.near },
         uFar: { value: camera.far },
-        uBlurStart: { value: 185.0 },
-        uBlurEnd: { value: 445.0 },
+        uBlurStart: { value: 165.0 },
+        uBlurEnd: { value: 420.0 },
         uHazeColor: { value: new THREE.Color(0xc2e3fa) },
       },
       vertexShader: /* glsl */ `
@@ -2655,37 +2785,35 @@ export function Edition07GeminislandVoxel({
           float centerRaw = texture2D(tDepth, vUv).r;
           float centerDist = linearizeDepth(centerRaw);
 
-          // Keep foreground/focus midground (< uBlurStart) and celestial sky/Sun/Moon/stars (> 1100m) 100% razor-sharp!
+          // Keep foreground/focus midground (< uBlurStart) and celestial sky/Sun/Moon/stars (> 1100m) 100% sharp!
           if (centerDist < uBlurStart || centerDist > 1100.0) {
             gl_FragColor = centerCol;
             return;
           }
 
           float blurK = smoothstep(uBlurStart, uBlurEnd, centerDist);
-          float radiusPx = blurK * 5.2;
+          float radiusPx = blurK * 4.8;
 
-          // 12-tap Golden-Angle Vogel Disk with bilateral depth guard (zero halo bleeding from foreground cables!)
-          vec3 accum = centerCol.rgb * 1.4;
-          float wSum = 1.4;
+          // Ultra-fast 6-tap Golden-Angle Vogel Disk with bilateral depth guard (zero cable halos!)
+          vec3 accum = centerCol.rgb * 1.35;
+          float wSum = 1.35;
           float minAcceptDist = uBlurStart * 0.76;
 
           const float GOLDEN_ANGLE = 2.39996323;
-          for (int i = 1; i <= 12; i++) {
+          for (int i = 1; i <= 6; i++) {
             float fi = float(i);
-            float r = sqrt(fi / 12.0) * radiusPx;
+            float r = sqrt(fi / 6.0) * radiusPx;
             float ang = fi * GOLDEN_ANGLE;
             vec2 off = vec2(cos(ang), sin(ang)) * r * uTexelSize;
             vec2 sUv = clamp(vUv + off, vec2(0.001), vec2(0.999));
 
             float tapDist = linearizeDepth(texture2D(tDepth, sUv).r);
-            // Only blend far-field samples (reject sharp foreground bridges/towers & distant sky wrap)
             float tapWeight = step(minAcceptDist, tapDist) * step(tapDist, 1150.0);
             accum += texture2D(tDiffuse, sUv).rgb * tapWeight;
             wSum += tapWeight;
           }
 
           vec3 blurred = accum / max(0.001, wSum);
-          // Subtle Rayleigh atmospheric aerial-perspective haze blended across long distances
           vec3 finalRgb = mix(blurred, uHazeColor, blurK * 0.24);
           gl_FragColor = vec4(finalRgb, centerCol.a);
         }
@@ -2714,13 +2842,22 @@ export function Edition07GeminislandVoxel({
         r.render(fsBlurMesh, fsBlurCam)
       },
     }
-    renderer.setEffects([distanceVisionBlurEffect])
+    let effectsActive = !isMobileTier
+    if (effectsActive) {
+      renderer.setEffects([distanceVisionBlurEffect])
+    }
+
+    // Track true 3D scene draw calls before WebGLOutput's final blit resets renderer.info.render.calls
+    let lastSceneDrawCalls = 0
+    scene.onAfterRender = () => {
+      lastSceneDrawCalls = renderer.info.render.calls
+    }
 
     // =========================================================================
     // PHYSICAL ATMOSPHERIC SKYDOME + ANALYTIC SUN + PRE-BAKED ASTROPHOTOGRAPHY MOON
     // (ZERO GEOMETRIC RAYS, ZERO HARD RINGS, ZERO 3D VORONOI LOOPS, ZERO CLOUD BRICKS)
     // =========================================================================
-    const lunarMapTex = createPhotorealisticLunarTexture()
+    const lunarMapTex = createPhotorealisticLunarTexture(isMobileTier ? 512 : 1024)
     const starGlowTex = createCelestialGlowTexture(
       'rgba(255, 255, 255, 1.0)',
       'rgba(224, 242, 254, 0.65)',
@@ -3077,7 +3214,7 @@ export function Edition07GeminislandVoxel({
     scene.add(oceanMesh)
 
     const walkableRayMeshes: THREE.Object3D[] = []
-    const naturalTerrain = buildNaturalArchipelagoTerrain()
+    const naturalTerrain = buildNaturalArchipelagoTerrain({ compactMobile: isMobileTier })
     scene.add(naturalTerrain.group)
     walkableRayMeshes.push(...naturalTerrain.terrainMeshes, ...naturalTerrain.walkableMeshes)
     disposableTextures.push(...naturalTerrain.disposableTextures)
@@ -3271,18 +3408,27 @@ export function Edition07GeminislandVoxel({
     const conduitPulses: ManhattanConduitPulse[] = []
     const pulseGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28)
     const junctionGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22)
+    const conduitsStaticGroup = new THREE.Group()
+    conduitsStaticGroup.name = 'conduits-static'
+    scene.add(conduitsStaticGroup)
+    const conduitMatFast = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.88,
+      roughness: 0.28,
+    })
+    const conduitMatStd = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.88,
+      roughness: 0.28,
+    })
 
     for (let i = 0; i < CONDUIT_TARGETS.length; i++) {
       const ct = CONDUIT_TARGETS[i]
       const ms = Math.max(40, Math.round(latencyMapRef.current[ct.slug] ?? ct.defaultMs))
       const isUltraFast = ms <= 100
-      const conduitColor = isUltraFast ? 0x10b981 : 0x38bdf8
-      const conduitMat = new THREE.MeshStandardMaterial({
-        color: conduitColor,
-        emissive: conduitColor,
-        emissiveIntensity: 0.88,
-        roughness: 0.28,
-      })
+      const conduitMat = isUltraFast ? conduitMatFast : conduitMatStd
 
       // Sample 90° orthogonal waypoints (subdivided slightly across bridges so conduits hug deckY)
       const pts: THREE.Vector3[] = []
@@ -3317,7 +3463,7 @@ export function Edition07GeminislandVoxel({
             conduitMat,
           )
           bar.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5)
-          scene.add(bar)
+          conduitsStaticGroup.add(bar)
         }
       }
 
@@ -3325,7 +3471,7 @@ export function Edition07GeminislandVoxel({
       for (const [jx, jz] of ct.waypoints) {
         const node = new THREE.Mesh(junctionGeo, conduitMat)
         node.position.set(jx, getSurfaceHeight(jx, jz) + 0.12, jz)
-        scene.add(node)
+        conduitsStaticGroup.add(node)
       }
 
       const speed = 0.28 * (75 / ms)
@@ -3345,6 +3491,7 @@ export function Edition07GeminislandVoxel({
         })
       }
     }
+    batchStaticMeshesInGroup(conduitsStaticGroup, { sectorSize: 96 })
 
     // =========================================================================
     // SPATIAL 48m×48m CHUNKED MICRO-VOXEL WORLD + REALISTIC MACRO-CITY ZONES
@@ -3358,7 +3505,9 @@ export function Edition07GeminislandVoxel({
     walkableRayMeshes.push(...macroZones.walkableMeshes)
     disposableTextures.push(...macroZones.disposableTextures)
 
-    const builtWorld = voxelBuilder.buildChunked(48)
+    const builtWorld = voxelBuilder.buildChunked(isMobileTier ? 56 : 48, {
+      skipDetailTier: isMobileTier,
+    })
     const voxelChunkClickableMeshes: THREE.Object3D[] = []
     for (let ci = 0; ci < builtWorld.chunks.length; ci++) {
       const ch = builtWorld.chunks[ci]
@@ -3459,6 +3608,86 @@ export function Edition07GeminislandVoxel({
     const npcScenarios = buildProjectNpcScenarios()
     scene.add(npcScenarios.group)
 
+    // =========================================================================
+    // TRUE PER-OBJECT 3D SPATIAL POSITIONAL AUDIO ENGINE (TAXIS, BOATS, SHIPS, NPCS)
+    // =========================================================================
+    const spatialAudio = new SpatialWorldAudioEngine({ isMobileTier })
+    spatialAudioRef.current = spatialAudio
+    spatialAudio.setEnabled(worldSoundEnabledRef.current)
+    spatialAudio.registerEmitters(highways.soundEmitters)
+    spatialAudio.registerEmitters(npcScenarios.soundEmitters)
+    spatialAudio.registerEmitters(macroZones.soundEmitters)
+
+    // Key diorama & sanctuary landmark voices (waterfalls, campfire, roastery, fountain, DC, quantum, pumpjack)
+    const gardenShift = GARDEN_SHIFT_X + GARDEN_EXTRA_X
+    spatialAudio.registerEmitters([
+      createOwnedSoundEmitter({
+        id: 'diorama-garden-waterfall',
+        kind: 'waterfall',
+        label: 'Sakura Cliff Garden Waterfall',
+        x: 72.2 + gardenShift,
+        y: 2.2,
+        z: -31.5,
+      }),
+      createOwnedSoundEmitter({
+        id: 'diorama-garden-campfire',
+        kind: 'campfire',
+        label: 'Sunken Fireside Campfire',
+        x: 78.0 + gardenShift,
+        y: 0.9,
+        z: 20.0,
+      }),
+      createOwnedSoundEmitter({
+        id: 'diorama-garden-espresso',
+        kind: 'espresso',
+        label: 'Garden Cafeteria Espresso Bar',
+        x: 48.0 + gardenShift,
+        y: 1.4,
+        z: -20.5,
+      }),
+      createOwnedSoundEmitter({
+        id: 'diorama-garden-fountain',
+        kind: 'fountain',
+        label: 'Garden Marble Fountain',
+        x: 48.0 + gardenShift,
+        y: 1.2,
+        z: 8.0,
+      }),
+      createOwnedSoundEmitter({
+        id: 'diorama-hyperscale-dc-core',
+        kind: 'datacenter',
+        label: 'Hyperscale Data Center Chiller Core',
+        x: -6.0,
+        y: 4.5,
+        z: -38.0,
+      }),
+      createOwnedSoundEmitter({
+        id: 'diorama-quantum-chandelier',
+        kind: 'quantum',
+        label: 'Quantum Lab Dilution Chandelier',
+        x: 25.0,
+        y: 4.0,
+        z: -38.0,
+      }),
+      createOwnedSoundEmitter({
+        id: 'diorama-career-pumpjack',
+        kind: 'pumpjack',
+        label: 'Career HQ Energy Pumpjack',
+        x: 24.0,
+        y: 1.8,
+        z: -1.92,
+      }),
+    ])
+
+    const listenerEarPos = new THREE.Vector3()
+    const listenerFwd = new THREE.Vector3(0, 0, -1)
+    const listenerUp = new THREE.Vector3(0, 1, 0)
+    ;(
+      window as unknown as {
+        __soualaGetAudioDiagnostics?: () => SpatialAudioDiagnostics
+      }
+    ).__soualaGetAudioDiagnostics = () => spatialAudio.getDiagnostics()
+
     // Subtle landmark highlight rings
     const landmarkRings = new Map<string, THREE.Mesh>()
     for (const lm of LANDMARKS) {
@@ -3491,6 +3720,411 @@ export function Edition07GeminislandVoxel({
     walkTargetRing.position.y = 0.07
     walkTargetRing.visible = false
     scene.add(walkTargetRing)
+
+    // =========================================================================
+    // 3D LOCATOR ECHO WAVE SYSTEM (SPACE KEY) + TELEPORT ARRIVAL / BLOCKED FX
+    // =========================================================================
+    const echoWavesGroup = new THREE.Group()
+    echoWavesGroup.name = 'player-echo-waves'
+    scene.add(echoWavesGroup)
+
+    const ECHO_POOL_SIZE = 6
+    const ECHO_DURATION = 1.85
+    const echoWavePlaneGeo = new THREE.PlaneGeometry(116, 116)
+    const echoPillarGeo = new THREE.CylinderGeometry(0.22, 1.25, 48, 20, 1, true)
+    const echoXrayRingGeo = new THREE.RingGeometry(0.75, 1.22, 32)
+
+    interface EchoBurstSlot {
+      active: boolean
+      startMs: number
+      duration: number
+      originX: number
+      originY: number
+      originZ: number
+      groundMesh: THREE.Mesh
+      groundMat: THREE.ShaderMaterial
+      pillarMesh: THREE.Mesh
+      pillarMat: THREE.ShaderMaterial
+      xrayMesh: THREE.Mesh
+      xrayMat: THREE.MeshBasicMaterial
+    }
+
+    const echoWaveVert = /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `
+    const echoWaveFrag = /* glsl */ `
+      uniform float uProgress;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+
+      float sonarRing(float dist, float p, float width, float trail) {
+        if (p <= 0.0 || p >= 1.0) return 0.0;
+        float radius = mix(0.015, 0.96, 1.0 - pow(1.0 - p, 1.65));
+        float d = dist - radius;
+        // Crisp leading crest + soft inner wake
+        float crest = exp(-pow(d / width, 2.0));
+        float wake = d < 0.0 ? exp(d / trail) * smoothstep(0.0, 0.03, radius - dist) * 0.42 : 0.0;
+        float lifeFade = (1.0 - smoothstep(0.55, 1.0, p)) * smoothstep(0.0, 0.06, p);
+        return (crest + wake) * lifeFade;
+      }
+
+      void main() {
+        vec2 centered = (vUv - 0.5) * 2.0;
+        float dist = length(centered);
+        if (dist > 1.0) discard;
+
+        float p1 = uProgress;
+        float p2 = clamp((uProgress - 0.14) / 0.86, 0.0, 1.0);
+        float p3 = clamp((uProgress - 0.28) / 0.72, 0.0, 1.0);
+
+        float w1 = sonarRing(dist, p1, 0.028, 0.085);
+        float w2 = sonarRing(dist, p2, 0.024, 0.072) * 0.82;
+        float w3 = sonarRing(dist, p3, 0.020, 0.060) * 0.65;
+
+        // Bright avatar origin pulse at launch so player's exact spot flashes instantly
+        float originFlash = exp(-dist * 14.0) * (1.0 - smoothstep(0.0, 0.48, uProgress)) * 0.95;
+
+        float wave = clamp(w1 + w2 + w3 + originFlash, 0.0, 1.0);
+        float edgeMask = 1.0 - smoothstep(0.90, 1.0, dist);
+        float alpha = clamp(wave * 0.92 * edgeMask, 0.0, 0.94);
+        if (alpha < 0.01) discard;
+
+        // High-contrast crisp bright crest over saturated teal-emerald body (readable in bright daylight AND night!)
+        vec3 deepTone = uColor * 0.52;
+        vec3 brightCrest = mix(uColor, vec3(0.94, 1.0, 0.99), 0.72);
+        vec3 col = mix(deepTone, brightCrest, smoothstep(0.22, 0.82, wave));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `
+
+    const echoPillarVert = /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `
+    const echoPillarFrag = /* glsl */ `
+      uniform float uProgress;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+
+      void main() {
+        float life = (1.0 - smoothstep(0.25, 1.0, uProgress)) * smoothstep(0.0, 0.08, uProgress);
+        float vertical = pow(1.0 - vUv.y, 1.25) * smoothstep(0.0, 0.05, vUv.y);
+        float scan = 0.78 + 0.22 * sin(vUv.y * 28.0 - uProgress * 22.0);
+        float alpha = vertical * life * scan * 0.78;
+        if (alpha < 0.008) discard;
+        vec3 col = mix(uColor, vec3(0.92, 1.0, 1.0), 0.45 * (1.0 - vUv.y));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `
+
+    const echoPool: EchoBurstSlot[] = []
+    for (let i = 0; i < ECHO_POOL_SIZE; i++) {
+      const groundMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uProgress: { value: 0 },
+          uColor: { value: new THREE.Color(0x34d399) },
+        },
+        vertexShader: echoWaveVert,
+        fragmentShader: echoWaveFrag,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+        toneMapped: false,
+      })
+      const groundMesh = new THREE.Mesh(echoWavePlaneGeo, groundMat)
+      groundMesh.rotation.x = -Math.PI / 2
+      groundMesh.renderOrder = 6
+      groundMesh.visible = false
+      groundMesh.frustumCulled = false
+      echoWavesGroup.add(groundMesh)
+
+      const pillarMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uProgress: { value: 0 },
+          uColor: { value: new THREE.Color(0x38bdf8) },
+        },
+        vertexShader: echoPillarVert,
+        fragmentShader: echoPillarFrag,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+        toneMapped: false,
+      })
+      const pillarMesh = new THREE.Mesh(echoPillarGeo, pillarMat)
+      pillarMesh.renderOrder = 8
+      pillarMesh.visible = false
+      pillarMesh.frustumCulled = false
+      echoWavesGroup.add(pillarMesh)
+
+      const xrayMat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthTest: false,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      })
+      const xrayMesh = new THREE.Mesh(echoXrayRingGeo, xrayMat)
+      xrayMesh.rotation.x = -Math.PI / 2
+      xrayMesh.renderOrder = 14
+      xrayMesh.visible = false
+      xrayMesh.frustumCulled = false
+      echoWavesGroup.add(xrayMesh)
+
+      echoPool.push({
+        active: false,
+        startMs: 0,
+        duration: ECHO_DURATION,
+        originX: 0,
+        originY: 0,
+        originZ: 0,
+        groundMesh,
+        groundMat,
+        pillarMesh,
+        pillarMat,
+        xrayMesh,
+        xrayMat,
+      })
+    }
+
+    // Pooled Teleport Accepted / Rejected Feedback Rings
+    const TELEPORT_FX_POOL = 4
+    const teleportRingGeo = new THREE.RingGeometry(0.42, 0.78, 28)
+    const teleportBeamGeo = new THREE.CylinderGeometry(0.14, 0.72, 10, 14, 1, true)
+    interface TeleportFxSlot {
+      active: boolean
+      accepted: boolean
+      startMs: number
+      duration: number
+      ringMesh: THREE.Mesh
+      ringMat: THREE.MeshBasicMaterial
+      beamMesh: THREE.Mesh
+      beamMat: THREE.MeshBasicMaterial
+    }
+    const teleportFxPool: TeleportFxSlot[] = []
+    for (let i = 0; i < TELEPORT_FX_POOL; i++) {
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      })
+      const ringMesh = new THREE.Mesh(teleportRingGeo, ringMat)
+      ringMesh.rotation.x = -Math.PI / 2
+      ringMesh.renderOrder = 9
+      ringMesh.visible = false
+      echoWavesGroup.add(ringMesh)
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.5,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      })
+      const beamMesh = new THREE.Mesh(teleportBeamGeo, beamMat)
+      beamMesh.renderOrder = 9
+      beamMesh.visible = false
+      echoWavesGroup.add(beamMesh)
+
+      teleportFxPool.push({
+        active: false,
+        accepted: true,
+        startMs: 0,
+        duration: 0.65,
+        ringMesh,
+        ringMat,
+        beamMesh,
+        beamMat,
+      })
+    }
+
+    let echoCount = 0
+    let teleportCount = 0
+    let lastSpaceEchoMs = 0
+
+    const playEchoChimeSafe = () => {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (!AudioCtx) return
+        if (!audioCtxRef.current) {
+          audioCtxRef.current = new AudioCtx()
+        }
+        const ctx = audioCtxRef.current
+        if (!ctx) return
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {})
+        }
+        if (ctx.state !== 'running') return
+        const now = ctx.currentTime
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(587.33, now)
+        osc.frequency.exponentialRampToValueAtTime(880.0, now + 0.16)
+        gain.gain.setValueAtTime(0.0001, now)
+        gain.gain.linearRampToValueAtTime(0.04, now + 0.022)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(now)
+        osc.stop(now + 0.36)
+      } catch {
+        // Silently ignore if autoplay or WebAudio is restricted
+      }
+    }
+
+    const spawnTeleportFx = (x: number, y: number, z: number, accepted: boolean) => {
+      let slot = teleportFxPool.find((s) => !s.active)
+      if (!slot) {
+        slot = teleportFxPool.reduce((oldest, cur) =>
+          cur.startMs < oldest.startMs ? cur : oldest,
+        )
+      }
+      slot.active = true
+      slot.accepted = accepted
+      slot.startMs = performance.now()
+      slot.duration = accepted ? 0.68 : 0.52
+      slot.ringMat.color.setHex(accepted ? 0x34d399 : 0xfb7185)
+      slot.ringMat.opacity = 0.92
+      slot.ringMesh.position.set(x, Math.max(-0.66, y + 0.1), z)
+      slot.ringMesh.scale.setScalar(accepted ? 0.55 : 0.7)
+      slot.ringMesh.visible = true
+
+      if (accepted) {
+        slot.beamMat.color.setHex(0x38bdf8)
+        slot.beamMat.opacity = 0.55
+        slot.beamMesh.position.set(x, y + 5.0, z)
+        slot.beamMesh.scale.set(1, 0.25, 1)
+        slot.beamMesh.visible = true
+      } else {
+        slot.beamMesh.visible = false
+      }
+    }
+
+    const dispatchEchoWave = (
+      x?: number,
+      y?: number,
+      z?: number,
+      colorHex?: string,
+      isSelf = true,
+    ) => {
+      const ox = typeof x === 'number' && Number.isFinite(x) ? x : selfPoseRef.current.x
+      const oy = typeof y === 'number' && Number.isFinite(y) ? y : selfPoseRef.current.y
+      const oz = typeof z === 'number' && Number.isFinite(z) ? z : selfPoseRef.current.z
+      const colStr = colorHex || (isSelf ? '#34D399' : '#38BDF8')
+
+      let slot = echoPool.find((s) => !s.active)
+      if (!slot) {
+        slot = echoPool.reduce((oldest, cur) => (cur.startMs < oldest.startMs ? cur : oldest))
+      }
+      const nowMs = performance.now()
+      slot.active = true
+      slot.startMs = nowMs
+      slot.duration = ECHO_DURATION
+      slot.originX = ox
+      slot.originY = oy
+      slot.originZ = oz
+
+      slot.groundMat.uniforms.uProgress.value = 0.001
+      ;(slot.groundMat.uniforms.uColor.value as THREE.Color).set(colStr)
+      slot.groundMesh.position.set(ox, oy + 0.16, oz)
+      slot.groundMesh.visible = true
+
+      slot.pillarMat.uniforms.uProgress.value = 0.001
+      ;(slot.pillarMat.uniforms.uColor.value as THREE.Color).set(isSelf ? '#38BDF8' : colStr)
+      slot.pillarMesh.position.set(ox, oy + 24.0, oz)
+      slot.pillarMesh.scale.set(1, 0.08, 1)
+      slot.pillarMesh.visible = true
+
+      slot.xrayMat.color.set(colStr)
+      slot.xrayMat.opacity = 0.92
+      slot.xrayMesh.position.set(ox, oy + 0.4, oz)
+      slot.xrayMesh.scale.setScalar(0.8)
+      slot.xrayMesh.visible = true
+
+      if (isSelf) {
+        echoCount += 1
+        selfEchoFlashUntilRef.current = nowMs + 1650
+        if (rootElRef.current) {
+          rootElRef.current.dataset.echoCount = String(echoCount)
+          rootElRef.current.dataset.echoActive = 'true'
+        }
+        playEchoChimeSafe()
+        const payload = {
+          type: 'echo',
+          x: Number(ox.toFixed(2)),
+          y: Number(oy.toFixed(2)),
+          z: Number(oz.toFixed(2)),
+          color: selfProfileRef.current.jacketColor,
+        }
+        const ws = wsRef.current
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify(payload))
+          } catch {}
+        } else if (bcRef.current) {
+          try {
+            bcRef.current.postMessage({ ...payload, _senderId: selfIdRef.current })
+          } catch {}
+        }
+      }
+    }
+    dispatchEchoRef.current = dispatchEchoWave
+
+    const walkableTeleportSet = new Set<THREE.Object3D>(walkableRayMeshes)
+    const naturalTerrainMeshSet = new Set<THREE.Object3D>(naturalTerrain.terrainMeshes)
+
+    // Programmatic helper hooks for deterministic automated tests (read-only screen projection + echo)
+    const projHelperVec = new THREE.Vector3()
+    ;(
+      window as unknown as {
+        __soualaDispatchEcho?: () => void
+        __soualaProjectWorldToScreen?: (
+          wx: number,
+          wy: number,
+          wz: number,
+        ) => { x: number; y: number; inFront: boolean }
+      }
+    ).__soualaDispatchEcho = () => dispatchEchoWave()
+    ;(
+      window as unknown as {
+        __soualaProjectWorldToScreen?: (
+          wx: number,
+          wy: number,
+          wz: number,
+        ) => { x: number; y: number; inFront: boolean }
+      }
+    ).__soualaProjectWorldToScreen = (wx: number, wy: number, wz: number) => {
+      const rect = renderer.domElement.getBoundingClientRect()
+      projHelperVec.set(wx, wy, wz).project(camera)
+      const inFront = projHelperVec.z > -1 && projHelperVec.z < 1
+      return {
+        x: rect.left + (projHelperVec.x * 0.5 + 0.5) * rect.width,
+        y: rect.top + (-projHelperVec.y * 0.5 + 0.5) * rect.height,
+        inFront,
+      }
+    }
 
     // =========================================================================
     // CONTROLLABLE SELF AVATAR + REAL-TIME REMOTE PLAYER AVATARS
@@ -3540,16 +4174,114 @@ export function Edition07GeminislandVoxel({
     }
 
     let isDragging = false
+    let dragButton = 0
     let dragMoved = false
     let lastPointerX = 0
     let lastPointerY = 0
     let hoveredLandmarkId: string | null = null
     let hoveredSeatId: string | null = null
+    let lockToastTimer: number | null = null
 
     const keysDown = new Set<string>()
     let selfJumpVel = 0
+    let selfVelX = 0
+    let selfVelZ = 0
+
+    const requestPointerLockSafe = () => {
+      if (isTouchPrimary) return
+      try {
+        const res = renderer.domElement.requestPointerLock?.() as unknown as Promise<void> | undefined
+        if (res && typeof res.catch === 'function') res.catch(() => {})
+      } catch {}
+    }
+
+    const exitPointerLockSafe = () => {
+      try {
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.()
+        }
+      } catch {}
+    }
+
+    const onPointerLockChange = () => {
+      const locked = document.pointerLockElement === renderer.domElement
+      pointerLockedRef.current = locked
+      setPointerLocked(locked)
+      if (locked) {
+        isDragging = false
+        setLockToastVisible(true)
+        if (lockToastTimer !== null) window.clearTimeout(lockToastTimer)
+        lockToastTimer = window.setTimeout(() => setLockToastVisible(false), 2600)
+      } else {
+        setLockToastVisible(false)
+      }
+    }
+
+    const enterGameCamera = (wantLock = false) => {
+      setCameraMode('walk')
+      cameraModeRef.current = 'walk'
+      setInspectorOpen(false)
+      setBuildMode(false)
+      setChatPopoverOpen(false)
+      setPlayersPopoverOpen(false)
+      camDesiredRef.current.target.set(
+        selfPoseRef.current.x,
+        selfPoseRef.current.y + 1.48,
+        selfPoseRef.current.z,
+      )
+      camDesiredRef.current.distance = clamp(camDesiredRef.current.distance, 4.5, 11.5)
+      if (camDesiredRef.current.distance > 11.5 || camDesiredRef.current.distance < 4.5) {
+        camDesiredRef.current.distance = 7.8
+      } else {
+        camDesiredRef.current.distance = 7.8
+      }
+      camDesiredRef.current.pitch = 0.22
+      camDesiredRef.current.yaw = selfPoseRef.current.rotY + Math.PI
+      if (wantLock && !isTouchPrimary) {
+        requestPointerLockSafe()
+      }
+    }
+
+    togglePointerLockRef.current = (forceState?: boolean) => {
+      const targetLock = forceState ?? !pointerLockedRef.current
+      if (targetLock) {
+        if (cameraModeRef.current !== 'walk') {
+          enterGameCamera(true)
+        } else {
+          requestPointerLockSafe()
+        }
+      } else {
+        exitPointerLockSafe()
+      }
+    }
+
+    toggleGameModeRef.current = (wantLock = true) => {
+      if (cameraModeRef.current === 'walk') {
+        exitPointerLockSafe()
+        setCameraMode('orbit')
+        cameraModeRef.current = 'orbit'
+        camDesiredRef.current.distance = clamp(camDesiredRef.current.distance * 4.5, 42, 168)
+        camDesiredRef.current.pitch = 0.44
+      } else {
+        enterGameCamera(wantLock)
+      }
+    }
+
+    recentreRef.current = () => {
+      exitPointerLockSafe()
+      setCameraMode('orbit')
+      cameraModeRef.current = 'orbit'
+      camDesiredRef.current.target.set(...OVERVIEW_CAMERA.target)
+      camDesiredRef.current.yaw = OVERVIEW_CAMERA.yaw
+      camDesiredRef.current.pitch = OVERVIEW_CAMERA.pitch
+      camDesiredRef.current.distance = OVERVIEW_CAMERA.distance
+    }
 
     const updatePointerNdc = (clientX: number, clientY: number) => {
+      if (pointerLockedRef.current) {
+        pointerNdc.set(0, 0)
+        return
+      }
       const rect = renderer.domElement.getBoundingClientRect()
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1
@@ -3682,15 +4414,63 @@ export function Edition07GeminislandVoxel({
       return null
     }
 
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault()
+    }
+
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 && e.button !== 2) return
+      if (worldSoundEnabledRef.current) {
+        spatialAudio.unlockFromGesture()
+      }
+      if (e.button !== 0 && e.button !== 1 && e.button !== 2) return
+      if (pointerLockedRef.current && e.button === 0) {
+        // Center-reticle left-click interaction while mouse-locked in Game Camera!
+        pointerNdc.set(0, 0)
+        const doorMatTarget = hitTestDoorMat()
+        if (doorMatTarget) {
+          exitPointerLockSafe()
+          handleEnterBuildingRef.current?.(doorMatTarget)
+          return
+        }
+        const portalTarget = hitTestBridgePortal()
+        if (portalTarget) {
+          startBridgeCruise(portalTarget)
+          return
+        }
+        const seat = hitTestSeat()
+        if (seat) {
+          sitAtSeatRef.current?.(seat)
+          return
+        }
+        const lm = hitTestLandmark()
+        if (lm) {
+          exitPointerLockSafe()
+          handleSelectLandmarkRef.current(lm)
+        }
+        return
+      }
       isDragging = true
+      dragButton = e.button
       dragMoved = false
       lastPointerX = e.clientX
       lastPointerY = e.clientY
     }
 
     const onPointerMove = (e: PointerEvent) => {
+      // Natural Game-Centered Pointer Lock Mouse-Look (zero button holding!)
+      if (pointerLockedRef.current) {
+        const mx = clamp(e.movementX || 0, -140, 140)
+        const my = clamp(e.movementY || 0, -140, 140)
+        camDesiredRef.current.yaw -= mx * 0.0022
+        const minPitch = !insideBuildingRef.current ? -0.32 : 0.04
+        camDesiredRef.current.pitch = clamp(
+          camDesiredRef.current.pitch + my * 0.0019,
+          minPitch,
+          1.08,
+        )
+        return
+      }
+
       updatePointerNdc(e.clientX, e.clientY)
 
       if (isDragging) {
@@ -3701,28 +4481,30 @@ export function Edition07GeminislandVoxel({
         lastPointerY = e.clientY
 
         const mode = cameraModeRef.current
-        if (mode === 'pan') {
-          const panScale = camDesiredRef.current.distance * 0.0018
+        // Right-click drag or Middle-click drag pans smoothly even while in Orbit mode!
+        const shouldPan = mode === 'pan' || (mode === 'orbit' && (dragButton === 2 || dragButton === 1))
+        if (shouldPan) {
+          const panScale = camDesiredRef.current.distance * 0.00165
           const sinY = Math.sin(camDesiredRef.current.yaw)
           const cosY = Math.cos(camDesiredRef.current.yaw)
           camDesiredRef.current.target.x = clamp(
             camDesiredRef.current.target.x - (dx * cosY + dy * sinY) * panScale,
-            -330,
-            315,
+            -295,
+            275,
           )
           camDesiredRef.current.target.z = clamp(
             camDesiredRef.current.target.z - (-dx * sinY + dy * cosY) * panScale,
-            -195,
-            235,
+            -185,
+            210,
           )
         } else {
-          camDesiredRef.current.yaw -= dx * 0.0065
+          camDesiredRef.current.yaw -= dx * 0.0052
           const minPitch =
-            mode === 'walk' && !insideBuildingRef.current ? -0.24 : 0.08
+            mode === 'walk' && !insideBuildingRef.current ? -0.30 : 0.08
           camDesiredRef.current.pitch = clamp(
-            camDesiredRef.current.pitch + dy * 0.0055,
+            camDesiredRef.current.pitch + dy * 0.0046,
             minPitch,
-            1.24,
+            1.22,
           )
         }
         return
@@ -3903,12 +4685,297 @@ export function Edition07GeminislandVoxel({
       }
     }
 
+    const onDoubleClick = (e: MouseEvent) => {
+      // Cancel any single-click walk target initiated by click #1 of the double-click
+      walkTargetRef.current = null
+      walkTargetRing.visible = false
+
+      if (pointerLockedRef.current) {
+        pointerNdc.set(0, 0)
+      } else {
+        updatePointerNdc(e.clientX, e.clientY)
+      }
+
+      // Raycast against ALL visible world occluders (ocean, terrain, highways, decks, buildings, blocks)
+      // so ocean water, steep mountains, and buildings properly block surfaces behind them!
+      const occluders: THREE.Object3D[] = [
+        oceanMesh,
+        ...walkableRayMeshes,
+        ...communityBlocksGroup.children,
+      ]
+      for (let i = 0; i < landmarkClickableMeshes.length; i++) {
+        if (landmarkClickableMeshes[i].visible) {
+          occluders.push(landmarkClickableMeshes[i])
+        }
+      }
+
+      raycaster.setFromCamera(pointerNdc, camera)
+      const hits = raycaster.intersectObjects(occluders, false)
+
+      const rejectTeleport = (reason: string, hitPoint?: THREE.Vector3) => {
+        if (hitPoint) {
+          spawnTeleportFx(hitPoint.x, hitPoint.y, hitPoint.z, false)
+        }
+        if (rootElRef.current) {
+          rootElRef.current.dataset.lastTeleport = 'rejected'
+          rootElRef.current.dataset.lastTeleportReason = reason
+        }
+      }
+
+      if (hits.length === 0) {
+        rejectTeleport('sky')
+        return
+      }
+
+      const firstHit = hits[0]
+      const pt = firstHit.point
+
+      // 1. Strictly reject open ocean water!
+      if (firstHit.object === oceanMesh) {
+        rejectTeleport('ocean', pt)
+        return
+      }
+
+      // 2. Strictly reject buildings, roofs, skyscraper facades, and non-walkable props!
+      if (!walkableTeleportSet.has(firstHit.object)) {
+        rejectTeleport('obstacle', pt)
+        return
+      }
+
+      let tx = pt.x
+      let tz = pt.z
+      let targetY = 0
+      const bridgeHit = isOnAnyBridge(tx, tz)
+      const isTerrainMesh = naturalTerrainMeshSet.has(firstHit.object)
+
+      // 3. Validate surface elevation, water basins, mountains, and cliffs
+      if (bridgeHit) {
+        const expectedBridgeY = bridgeHit.heightFn(tx, tz)
+        if (Math.abs(pt.y - expectedBridgeY) > 1.25) {
+          rejectTeleport('ocean', pt)
+          return
+        }
+        targetY = expectedBridgeY
+      } else if (isTerrainMesh) {
+        if (pt.y < -0.22) {
+          rejectTeleport('ocean', pt)
+          return
+        }
+        if (pt.y > 2.05) {
+          rejectTeleport('mountain', pt)
+          return
+        }
+        const safe = isNaturalTerrainTeleportSafe(tx, tz)
+        if (!safe.ok) {
+          rejectTeleport(safe.reason, pt)
+          return
+        }
+        targetY = getSurfaceHeight(tx, tz)
+      } else {
+        // Explicit engineered walkable mesh (highway, plaza, boardwalk pier, 8x8 build pad)
+        if (pt.y < -0.22 || pt.y > 3.6) {
+          rejectTeleport(pt.y < -0.22 ? 'ocean' : 'obstacle', pt)
+          return
+        }
+        targetY = Math.max(getSurfaceHeight(tx, tz), pt.y - 0.06)
+      }
+
+      // 4. Confirm the landing footprint is on a walkable surface
+      const onElevatedBoardwalk = !isTerrainMesh && pt.y > 0.12 && !bridgeHit
+      if (!bridgeHit && !onElevatedBoardwalk && !isOnWalkableSurface(tx, tz)) {
+        rejectTeleport('unwalkable', pt)
+        return
+      }
+
+      // 5. Confirm zero collision with buildings, walls, tree trunks, rocks, or custom blocks
+      const isClearAt = (cx: number, cz: number, cy: number) =>
+        !hitsSolidCollider(cx, cz, cy, customBlocksRef.current.values(), dynamicHighwayColliders) &&
+        !hitsSolidCollider(
+          cx + 0.14,
+          cz,
+          cy,
+          customBlocksRef.current.values(),
+          dynamicHighwayColliders,
+        ) &&
+        !hitsSolidCollider(
+          cx - 0.14,
+          cz,
+          cy,
+          customBlocksRef.current.values(),
+          dynamicHighwayColliders,
+        ) &&
+        !hitsSolidCollider(
+          cx,
+          cz + 0.14,
+          cy,
+          customBlocksRef.current.values(),
+          dynamicHighwayColliders,
+        ) &&
+        !hitsSolidCollider(
+          cx,
+          cz - 0.14,
+          cy,
+          customBlocksRef.current.values(),
+          dynamicHighwayColliders,
+        )
+
+      if (!isClearAt(tx, tz, targetY)) {
+        // Try tiny 0.35m curb/post clearance nudge if user clicked just next to a sidewalk lamp
+        let nudged = false
+        for (const [ox, oz] of [
+          [0.35, 0],
+          [-0.35, 0],
+          [0, 0.35],
+          [0, -0.35],
+        ]) {
+          const nx = tx + ox
+          const nz = tz + oz
+          if (
+            (bridgeHit || onElevatedBoardwalk || isOnWalkableSurface(nx, nz)) &&
+            (!isTerrainMesh || isNaturalTerrainTeleportSafe(nx, nz).ok) &&
+            isClearAt(nx, nz, targetY)
+          ) {
+            tx = nx
+            tz = nz
+            nudged = true
+            break
+          }
+        }
+        if (!nudged) {
+          rejectTeleport('collider', pt)
+          return
+        }
+      }
+
+      // VALID TELEPORT! Stand up if seated, teleport cleanly, glide camera & sync multiplayer
+      if (seatedSeatIdRef.current) {
+        standUpRef.current?.(true)
+      }
+      bridgeCruise.active = false
+      selfVelX = 0
+      selfVelZ = 0
+      selfJumpVel = 0
+
+      const prevX = selfPoseRef.current.x
+      const prevY = selfPoseRef.current.y
+      const prevZ = selfPoseRef.current.z
+      if (Math.hypot(tx - prevX, tz - prevZ) > 0.25) {
+        selfPoseRef.current.rotY = Math.atan2(tx - prevX, tz - prevZ)
+      }
+      selfPoseRef.current.x = tx
+      selfPoseRef.current.y = targetY
+      selfPoseRef.current.z = tz
+      selfPoseRef.current.walking = false
+      selfPoseRef.current.jumping = false
+
+      if (cameraModeRef.current !== 'walk') {
+        camDesiredRef.current.target.set(tx, targetY + 1.9, tz)
+        camDesiredRef.current.distance = clamp(camDesiredRef.current.distance, 18, 72)
+      }
+
+      spawnTeleportFx(prevX, prevY, prevZ, true)
+      spawnTeleportFx(tx, targetY, tz, true)
+      setInspectorOpen(false)
+      setChatPopoverOpen(false)
+      setPlayersPopoverOpen(false)
+      handleZoneChangeRef.current?.(isInsideGarden(tx, tz))
+      sendMoveRef.current?.(true)
+
+      teleportCount += 1
+      if (rootElRef.current) {
+        rootElRef.current.dataset.lastTeleport = 'accepted'
+        rootElRef.current.dataset.lastTeleportReason = 'ok'
+        rootElRef.current.dataset.teleportCount = String(teleportCount)
+        rootElRef.current.dataset.avatarX = tx.toFixed(2)
+        rootElRef.current.dataset.avatarY = targetY.toFixed(2)
+        rootElRef.current.dataset.avatarZ = tz.toFixed(2)
+      }
+    }
+
+    // Smooth Multi-Touch 2-Finger Pinch-to-Zoom & 2-Finger Pan for Phones & Tablets
+    let pinchLastDist = 0
+    let pinchLastMidX = 0
+    let pinchLastMidY = 0
+    const onTouchStart = (e: TouchEvent) => {
+      if (worldSoundEnabledRef.current) {
+        spatialAudio.unlockFromGesture()
+      }
+      if (e.touches.length === 2) {
+        isDragging = false
+        const t0 = e.touches[0]
+        const t1 = e.touches[1]
+        pinchLastDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
+        pinchLastMidX = (t0.clientX + t1.clientX) * 0.5
+        pinchLastMidY = (t0.clientY + t1.clientY) * 0.5
+      }
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault()
+        const t0 = e.touches[0]
+        const t1 = e.touches[1]
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
+        const midX = (t0.clientX + t1.clientX) * 0.5
+        const midY = (t0.clientY + t1.clientY) * 0.5
+        if (pinchLastDist > 10 && dist > 10) {
+          const ratio = pinchLastDist / dist
+          const minD = insideBuildingRef.current
+            ? 2.2
+            : cameraModeRef.current === 'walk'
+              ? 3.2
+              : 10
+          const maxD = cameraModeRef.current === 'walk' ? 22 : 310
+          camDesiredRef.current.distance = clamp(
+            camDesiredRef.current.distance * ratio,
+            minD,
+            maxD,
+          )
+        }
+        if (cameraModeRef.current !== 'walk') {
+          const dx = midX - pinchLastMidX
+          const dy = midY - pinchLastMidY
+          const panScale = camDesiredRef.current.distance * 0.0018
+          const sinY = Math.sin(camDesiredRef.current.yaw)
+          const cosY = Math.cos(camDesiredRef.current.yaw)
+          camDesiredRef.current.target.x = clamp(
+            camDesiredRef.current.target.x - (dx * cosY + dy * sinY) * panScale,
+            -295,
+            275,
+          )
+          camDesiredRef.current.target.z = clamp(
+            camDesiredRef.current.target.z - (-dx * sinY + dy * cosY) * panScale,
+            -185,
+            210,
+          )
+        }
+        pinchLastDist = dist
+        pinchLastMidX = midX
+        pinchLastMidY = midY
+      }
+    }
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchLastDist = 0
+      }
+    }
+
+    // Logarithmic proportional scroll-wheel zoom (silky-fine up close, fast high up!)
     const onWheel = (e: WheelEvent) => {
+      if (worldSoundEnabledRef.current) {
+        spatialAudio.unlockFromGesture()
+      }
       e.preventDefault()
+      const minD = insideBuildingRef.current
+        ? 2.2
+        : cameraModeRef.current === 'walk'
+          ? 3.0
+          : 10
+      const maxD = cameraModeRef.current === 'walk' ? 22 : 310
+      const clampedDelta = clamp(e.deltaY, -240, 240)
       camDesiredRef.current.distance = clamp(
-        camDesiredRef.current.distance + e.deltaY * 0.055,
-        insideBuildingRef.current ? 2.2 : 10,
-        380,
+        camDesiredRef.current.distance * Math.exp(clampedDelta * 0.00105),
+        minD,
+        maxD,
       )
     }
 
@@ -3921,6 +4988,7 @@ export function Edition07GeminislandVoxel({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        exitPointerLockSafe()
         setInspectorOpen(false)
         setBuildMode(false)
         setChatPopoverOpen(false)
@@ -3928,37 +4996,111 @@ export function Edition07GeminislandVoxel({
         return
       }
       if (isInputFocused()) return
+      if (worldSoundEnabledRef.current) {
+        spatialAudio.unlockFromGesture()
+      }
       const key = e.key.toLowerCase()
       keysDown.add(key)
 
-      if (key === ' ') {
+      if (key === 'm' && !e.repeat) {
+        handleToggleWorldSoundRef.current?.()
+        return
+      }
+
+      // Game-Centered Camera & Mouse Pointer Lock Shortcuts!
+      if (key === 'g' && !e.repeat) {
+        toggleGameModeRef.current?.(true)
+        return
+      }
+      if (key === 'l' && !e.repeat) {
+        togglePointerLockRef.current?.()
+        return
+      }
+      if (key === '1' && !e.repeat) {
+        exitPointerLockSafe()
+        setCameraMode('pan')
+        return
+      }
+      if (key === '2' && !e.repeat) {
+        exitPointerLockSafe()
+        setCameraMode('orbit')
+        return
+      }
+      if (key === '3' && !e.repeat) {
+        enterGameCamera(false)
+        return
+      }
+      if (key === 'r' && !e.repeat) {
+        recentreRef.current?.()
+        return
+      }
+
+      if (e.code === 'Space' || key === ' ') {
+        e.preventDefault()
         if (seatedSeatIdRef.current) {
           standUpRef.current?.(true)
         }
         const groundY = getSurfaceHeight(selfPoseRef.current.x, selfPoseRef.current.z)
         if (selfPoseRef.current.y <= groundY + 0.04) {
-          selfJumpVel = 6.4
+          selfJumpVel = 6.6
           selfPoseRef.current.jumping = true
+        }
+        const nowSpaceMs = performance.now()
+        if (nowSpaceMs - lastSpaceEchoMs > 260) {
+          lastSpaceEchoMs = nowSpaceMs
+          dispatchEchoWave()
         }
       }
 
-      if (key === 'f') {
+      if (key === 'f' && !e.repeat) {
         if (insideBuildingRef.current) {
           handleExitBuildingRef.current?.()
         } else if (nearbyLandmarkRef.current && ENTERABLE_BY_LANDMARK.has(nearbyLandmarkRef.current.id)) {
           const eb = ENTERABLE_BY_LANDMARK.get(nearbyLandmarkRef.current.id)
-          if (eb) handleEnterBuildingRef.current?.(eb)
+          if (eb) {
+            exitPointerLockSafe()
+            handleEnterBuildingRef.current?.(eb)
+          }
         } else {
-          toggleNearestSitRef.current?.()
+          // If standing near a Bridge Travel Portal approach, cross the bridge!
+          let nearPortal: BridgeTravelPortal | null = null
+          let bestDist = 12
+          for (const portal of BRIDGE_PORTAL_BY_ID.values()) {
+            const d = Math.hypot(
+              selfPoseRef.current.x - portal.gantryPos[0],
+              selfPoseRef.current.z - portal.gantryPos[1],
+            )
+            if (d < bestDist) {
+              bestDist = d
+              nearPortal = portal
+            }
+          }
+          if (nearPortal) {
+            startBridgeCruise(nearPortal)
+          } else {
+            toggleNearestSitRef.current?.()
+          }
         }
       }
 
-      if (key === 'n') {
+      if (key === 'n' && !e.repeat) {
         handleToggleDayNightRef.current?.()
       }
 
-      if ((key === 'e' || key === 'enter') && nearbyLandmarkRef.current) {
-        handleSelectLandmarkRef.current(nearbyLandmarkRef.current)
+      if ((key === 'e' || key === 'enter') && !e.repeat) {
+        if (pointerLockedRef.current) {
+          pointerNdc.set(0, 0)
+          const aimed = hitTestLandmark()
+          if (aimed) {
+            exitPointerLockSafe()
+            handleSelectLandmarkRef.current(aimed)
+            return
+          }
+        }
+        if (nearbyLandmarkRef.current) {
+          exitPointerLockSafe()
+          handleSelectLandmarkRef.current(nearbyLandmarkRef.current)
+        }
       }
     }
 
@@ -3966,7 +5108,13 @@ export function Edition07GeminislandVoxel({
       keysDown.delete(e.key.toLowerCase())
     }
 
+    renderer.domElement.addEventListener('contextmenu', onContextMenu)
+    renderer.domElement.addEventListener('dblclick', onDoubleClick)
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
+    renderer.domElement.addEventListener('touchstart', onTouchStart, { passive: true })
+    renderer.domElement.addEventListener('touchmove', onTouchMove, { passive: false })
+    renderer.domElement.addEventListener('touchend', onTouchEnd, { passive: true })
+    document.addEventListener('pointerlockchange', onPointerLockChange)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
@@ -4017,6 +5165,9 @@ export function Edition07GeminislandVoxel({
     let lastDistrictLightFactor = -1
     let currentNightFactor = 0
     let visibleChunkCount = builtWorld.chunks.length
+    let fpsGovSamples = 0
+    let fpsGovAccumDt = 0
+    let fpsGoverned = false
 
     const projVec = new THREE.Vector3()
     const clock = new THREE.Clock()
@@ -4027,6 +5178,25 @@ export function Edition07GeminislandVoxel({
       const nowMs = performance.now()
       const dt = Math.min(0.05, clock.getDelta())
       const t = clock.elapsedTime
+
+      // Automatic Desktop FPS Governor: if rolling 50-frame average drops below ~31 FPS on an integrated GPU,
+      // gracefully drop post-FX & DPR so the camera & controls stay silky-smooth!
+      if (!isMobileTier && !fpsGoverned && t > 2.5) {
+        fpsGovAccumDt += dt
+        fpsGovSamples++
+        if (fpsGovSamples >= 50) {
+          const avgDt = fpsGovAccumDt / fpsGovSamples
+          if (avgDt > 0.032) {
+            fpsGoverned = true
+            effectsActive = false
+            renderer.setEffects(null)
+            renderer.setPixelRatio(1)
+            fog.density = 0.00175
+          }
+          fpsGovSamples = 0
+          fpsGovAccumDt = 0
+        }
+      }
 
       // =========================================================================
       // NATURAL HORIZON-TO-HORIZON SUN & MOON TRANSITION (2.2s, ZERO CAMERA HIJACK)
@@ -4250,31 +5420,69 @@ export function Edition07GeminislandVoxel({
       if (keysDown.has('d') || keysDown.has('arrowright')) moveRight += 1
       if (keysDown.has('a') || keysDown.has('arrowleft')) moveRight -= 1
 
+      // Merge Mobile Virtual Thumb Joystick input smoothly
+      if (Math.abs(touchJoystickRef.current.x) > 0.06 || Math.abs(touchJoystickRef.current.y) > 0.06) {
+        moveRight += touchJoystickRef.current.x
+        moveForward -= touchJoystickRef.current.y
+      }
+
+      if (touchJumpQueuedRef.current) {
+        touchJumpQueuedRef.current = false
+        if (seatedSeatIdRef.current) standUpRef.current?.(true)
+        const gy = getSurfaceHeight(selfPoseRef.current.x, selfPoseRef.current.z)
+        if (selfPoseRef.current.y <= gy + 0.04) {
+          selfJumpVel = 6.6
+          selfPoseRef.current.jumping = true
+        }
+      }
+
+      const isSprinting = keysDown.has('shift') || touchSprintRef.current
       const wasWalking = selfPoseRef.current.walking
       let isWalkingNow = false
       const activeBridgeNow = isOnAnyBridge(selfPoseRef.current.x, selfPoseRef.current.z)
-      // Automatic 2.6× Bridge Express Transit speed boost whenever travelling across any bridge deck!
-      const speed = activeBridgeNow ? 23.5 : 9.0
+      // Natural brisk game run (10.5 m/s), Shift sprint (15.5 m/s), and 2.6× Bridge Express Boost (24–27 m/s)!
+      const speed = activeBridgeNow
+        ? isSprinting
+          ? 27.0
+          : 23.5
+        : isSprinting
+          ? 15.5
+          : 10.5
 
-      if (moveForward !== 0 || moveRight !== 0) {
+      const hasMoveInput = Math.hypot(moveForward, moveRight) > 0.06
+      if (hasMoveInput) {
         bridgeCruise.active = false
         if (seatedSeatIdRef.current) {
           standUpRef.current?.(true)
         }
         walkTargetRef.current = null
         walkTargetRing.visible = false
-        const len = Math.hypot(moveForward, moveRight)
+        const len = Math.max(1, Math.hypot(moveForward, moveRight))
         const nf = moveForward / len
         const nr = moveRight / len
         const yaw = camCurrent.yaw
-        const vx = (-Math.sin(yaw) * nf + Math.cos(yaw) * nr) * speed
-        const vz = (-Math.cos(yaw) * nf - Math.sin(yaw) * nr) * speed
+        const desiredVx = (-Math.sin(yaw) * nf + Math.cos(yaw) * nr) * speed
+        const desiredVz = (-Math.cos(yaw) * nf - Math.sin(yaw) * nr) * speed
+        const accelAlpha = 1 - Math.exp(-15 * dt)
+        selfVelX += (desiredVx - selfVelX) * accelAlpha
+        selfVelZ += (desiredVz - selfVelZ) * accelAlpha
+      } else {
+        const decelAlpha = 1 - Math.exp(-14 * dt)
+        selfVelX *= 1 - decelAlpha
+        selfVelZ *= 1 - decelAlpha
+        if (Math.hypot(selfVelX, selfVelZ) < 0.08) {
+          selfVelX = 0
+          selfVelZ = 0
+        }
+      }
+
+      if (Math.hypot(selfVelX, selfVelZ) > 0.08 && !bridgeCruise.active) {
         const resolved = resolveAvatarMove(
           selfPoseRef.current.x,
           selfPoseRef.current.z,
           selfPoseRef.current.y,
-          selfPoseRef.current.x + vx * dt,
-          selfPoseRef.current.z + vz * dt,
+          selfPoseRef.current.x + selfVelX * dt,
+          selfPoseRef.current.z + selfVelZ * dt,
           customBlocksRef.current.values(),
           dynamicHighwayColliders,
         )
@@ -4284,7 +5492,12 @@ export function Edition07GeminislandVoxel({
         )
         selfPoseRef.current.x = resolved.x
         selfPoseRef.current.z = resolved.z
-        selfPoseRef.current.rotY = Math.atan2(vx, vz)
+        // Smooth shortest-angle character facing turn (zero 1-frame snap!)
+        const targetRotY = Math.atan2(selfVelX, selfVelZ)
+        let dRotSelf = targetRotY - selfPoseRef.current.rotY
+        while (dRotSelf > Math.PI) dRotSelf -= Math.PI * 2
+        while (dRotSelf < -Math.PI) dRotSelf += Math.PI * 2
+        selfPoseRef.current.rotY += dRotSelf * (1 - Math.exp(-16 * dt))
         isWalkingNow = movedDist > 0.001
       } else if (bridgeCruise.active) {
         // Guided High-Speed Express Cruise across a Monumental Inter-Island Bridge!
@@ -4458,7 +5671,7 @@ export function Edition07GeminislandVoxel({
         interiorRoomLight.intensity += (0 - interiorRoomLight.intensity) * Math.min(1, dt * 8)
       }
 
-      // Walk Mode Camera Follow + Automatic Indoor Camera Tuck + Proximity Landmark Detection
+      // Game-Centered Third-Person Camera Follow + Dynamic Sprint FOV + Proximity Landmark Detection
       if (cameraModeRef.current === 'walk') {
         if (nowInside) {
           camDesiredRef.current.target.set(
@@ -4471,10 +5684,10 @@ export function Edition07GeminislandVoxel({
         } else {
           camDesiredRef.current.target.set(
             selfPoseRef.current.x,
-            selfPoseRef.current.y + 1.8,
+            selfPoseRef.current.y + 1.48,
             selfPoseRef.current.z,
           )
-          camDesiredRef.current.distance = clamp(camDesiredRef.current.distance, 11, 22)
+          camDesiredRef.current.distance = clamp(camDesiredRef.current.distance, 3.0, 22)
         }
 
         let closest: LandmarkMeta | null = null
@@ -4498,6 +5711,14 @@ export function Edition07GeminislandVoxel({
         setNearbyLandmark(null)
       }
 
+      // Dynamic subtle sprint FOV kick (42° -> 46° when sprinting in Game mode!)
+      const targetFov =
+        baseFov + (cameraModeRef.current === 'walk' && isWalkingNow && isSprinting ? 4.2 : 0)
+      if (Math.abs(camera.fov - targetFov) > 0.04) {
+        camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-8 * dt))
+        camera.updateProjectionMatrix()
+      }
+
       // Highlight Landmark Rings (only highlight active building when its detail card is open!)
       const activeBuildingId = inspectorOpenRef.current
         ? activeDistrictRef.current === 'work'
@@ -4513,8 +5734,9 @@ export function Edition07GeminislandVoxel({
         ring.scale.setScalar(hi ? 1.07 + Math.sin(t * 4.5) * 0.05 : 1.0)
       }
 
-      // Smooth Camera Interpolation (User stays in full control during Day/Night transitions)
-      const lerpAlpha = Math.min(1, dt * 6.5)
+      // Frame-rate-independent silky-smooth exponential camera damping
+      const camLambda = cameraModeRef.current === 'walk' ? 16 : 11
+      const lerpAlpha = 1 - Math.exp(-camLambda * dt)
       camCurrent.target.lerp(camDesiredRef.current.target, lerpAlpha)
       let dYaw = camDesiredRef.current.yaw - camCurrent.yaw
       while (dYaw > Math.PI) dYaw -= Math.PI * 2
@@ -4523,8 +5745,29 @@ export function Edition07GeminislandVoxel({
       camCurrent.pitch += (camDesiredRef.current.pitch - camCurrent.pitch) * lerpAlpha
       camCurrent.distance += (camDesiredRef.current.distance - camCurrent.distance) * lerpAlpha
 
-      const horiz = Math.cos(camCurrent.pitch) * camCurrent.distance
-      const vert = Math.sin(camCurrent.pitch) * camCurrent.distance
+      // Game-Mode Camera Obstacle Pull-In (prevents buildings from blocking your view of your character!)
+      let effectiveDist = camCurrent.distance
+      if (cameraModeRef.current === 'walk' && !nowInside && effectiveDist > 3.2) {
+        const sinY = Math.sin(camCurrent.yaw)
+        const cosY = Math.cos(camCurrent.yaw)
+        const cosP = Math.cos(camCurrent.pitch)
+        const sinP = Math.sin(camCurrent.pitch)
+        for (let frac = 0.35; frac <= 1.0; frac += 0.16) {
+          const testD = effectiveDist * frac
+          const tx = camCurrent.target.x + sinY * cosP * testD
+          const tz = camCurrent.target.z + cosY * cosP * testD
+          const ty = camCurrent.target.y + sinP * testD
+          if (
+            hitsSolidCollider(tx, tz, Math.max(0, ty - 0.5), undefined, dynamicHighwayColliders)
+          ) {
+            effectiveDist = Math.max(2.6, testD - 0.9)
+            break
+          }
+        }
+      }
+
+      const horiz = Math.cos(camCurrent.pitch) * effectiveDist
+      const vert = Math.sin(camCurrent.pitch) * effectiveDist
       const camX = camCurrent.target.x + Math.sin(camCurrent.yaw) * horiz
       const camZ = camCurrent.target.z + Math.cos(camCurrent.yaw) * horiz
       const rawCamY = camCurrent.target.y + vert
@@ -4537,7 +5780,7 @@ export function Edition07GeminislandVoxel({
       camera.position.set(camX, clampedCamY, camZ)
       const manualSkyTilt =
         !nowInside && camCurrent.pitch < 0.24
-          ? (0.24 - camCurrent.pitch) * (cameraModeRef.current === 'walk' ? 36 : 240)
+          ? (0.24 - camCurrent.pitch) * (cameraModeRef.current === 'walk' ? 28 : 220)
           : 0
       camLookTarget.set(
         camCurrent.target.x,
@@ -4619,29 +5862,69 @@ export function Edition07GeminislandVoxel({
       macroZones.update(t, dt, nightFactor, viewFrustum, camera.position)
       npcScenarios.update(t, dt, nightFactor, viewFrustum, camera.position)
 
-      // Camera-adaptive optical long-distance vision blur + Rayleigh aerial haze uniforms
-      const blurStart = Math.max(155, camCurrent.distance * 0.92)
-      distanceBlurMat.uniforms.uBlurStart.value = blurStart
-      distanceBlurMat.uniforms.uBlurEnd.value = blurStart + 255
-      ;(distanceBlurMat.uniforms.uHazeColor.value as THREE.Color).copy(bgSkyColor)
+      // Update Real-Time 3D Spatial Positional Audio Listener & All Per-Object Owned Voices
+      if (cameraModeRef.current === 'walk') {
+        listenerEarPos.set(
+          selfPoseRef.current.x,
+          selfPoseRef.current.y + 1.62,
+          selfPoseRef.current.z,
+        )
+      } else {
+        const closeBlend = smoothstep01(95, 16, camCurrent.distance) * 0.78
+        listenerEarPos.lerpVectors(camera.position, camCurrent.target, closeBlend)
+        listenerEarPos.y = Math.max(1.5, listenerEarPos.y)
+      }
+      camera.getWorldDirection(listenerFwd).normalize()
+      listenerUp.set(0, 1, 0)
+      spatialAudio.update(dt, listenerEarPos, listenerFwd, listenerUp)
 
-      // Project Landmark World-Space Pins via DOM refs
-      for (const lm of PINNED_LANDMARKS) {
-        const el = pinElementsRef.current[lm.id]
-        if (!el) continue
-        projVec.set(lm.position[0], lm.pinHeight, lm.position[2])
-        projVec.project(camera)
-        const inFront = projVec.z > -1 && projVec.z < 1
-        const px = (projVec.x * 0.5 + 0.5) * viewW
-        const py = (-projVec.y * 0.5 + 0.5) * viewH
-        const inBounds = px > 28 && px < viewW - 28 && py > 52 && py < viewH - 86
-        if (inFront && inBounds) {
-          el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`
-          el.style.opacity = '1'
-          el.style.pointerEvents = 'auto'
-        } else {
-          el.style.opacity = '0'
-          el.style.pointerEvents = 'none'
+      // Camera-adaptive optical long-distance vision blur + Rayleigh aerial haze uniforms (desktop only)
+      if (effectsActive) {
+        const blurStart = Math.max(150, camCurrent.distance * 0.92)
+        distanceBlurMat.uniforms.uBlurStart.value = blurStart
+        distanceBlurMat.uniforms.uBlurEnd.value = blurStart + 245
+        ;(distanceBlurMat.uniforms.uHazeColor.value as THREE.Color).copy(bgSkyColor)
+      }
+
+      // Project Landmark World-Space Pins via DOM refs (decluttered to 10 nearest pins on compact <640px screens!)
+      {
+        const compactPinLimit = viewW < 640 ? 10 : PINNED_LANDMARKS.length
+        const pinRank: Array<{ lm: LandmarkMeta; px: number; py: number; dist: number }> = []
+        for (const lm of PINNED_LANDMARKS) {
+          const el = pinElementsRef.current[lm.id]
+          if (!el) continue
+          projVec.set(lm.position[0], lm.pinHeight, lm.position[2])
+          projVec.project(camera)
+          const inFront = projVec.z > -1 && projVec.z < 1
+          const px = (projVec.x * 0.5 + 0.5) * viewW
+          const py = (-projVec.y * 0.5 + 0.5) * viewH
+          const inBounds = px > 28 && px < viewW - 28 && py > 52 && py < viewH - 86
+          if (inFront && inBounds) {
+            const d = Math.hypot(
+              lm.position[0] - camCurrent.target.x,
+              lm.position[2] - camCurrent.target.z,
+            )
+            pinRank.push({ lm, px, py, dist: d })
+          } else {
+            el.style.opacity = '0'
+            el.style.pointerEvents = 'none'
+          }
+        }
+        if (pinRank.length > compactPinLimit) {
+          pinRank.sort((a, b) => a.dist - b.dist)
+        }
+        for (let pi = 0; pi < pinRank.length; pi++) {
+          const item = pinRank[pi]
+          const el = pinElementsRef.current[item.lm.id]
+          if (!el) continue
+          if (pi < compactPinLimit) {
+            el.style.transform = `translate3d(${item.px.toFixed(1)}px, ${item.py.toFixed(1)}px, 0) translate(-50%, -100%)`
+            el.style.opacity = '1'
+            el.style.pointerEvents = pointerLockedRef.current ? 'none' : 'auto'
+          } else {
+            el.style.opacity = '0'
+            el.style.pointerEvents = 'none'
+          }
         }
       }
 
@@ -4688,7 +5971,66 @@ export function Edition07GeminislandVoxel({
         }
       }
 
-      // Project Self Overhead Bubble
+      // Update active 3D Locator Echo Waves & Teleport Arrival/Blocked Rings
+      let activeEchoCount = 0
+      for (let ei = 0; ei < echoPool.length; ei++) {
+        const slot = echoPool[ei]
+        if (!slot.active) continue
+        const p = (nowMs - slot.startMs) / 1000 / slot.duration
+        if (p >= 1) {
+          slot.active = false
+          slot.groundMesh.visible = false
+          slot.pillarMesh.visible = false
+          slot.xrayMesh.visible = false
+          continue
+        }
+        activeEchoCount++
+        slot.groundMat.uniforms.uProgress.value = p
+
+        const pillarP = clamp(p / 0.84, 0, 1)
+        if (pillarP < 1) {
+          const rise = smoothstep01(0, 0.16, pillarP)
+          const horizScale = 1.0 - pillarP * 0.42
+          slot.pillarMesh.visible = true
+          slot.pillarMesh.scale.set(horizScale, Math.max(0.05, rise), horizScale)
+          slot.pillarMesh.position.y = slot.originY + 24.0 * Math.max(0.05, rise)
+          slot.pillarMat.uniforms.uProgress.value = pillarP
+        } else {
+          slot.pillarMesh.visible = false
+        }
+
+        const xrayP = clamp(p / 0.72, 0, 1)
+        if (xrayP < 1) {
+          slot.xrayMesh.visible = true
+          slot.xrayMesh.scale.setScalar(0.8 + xrayP * 3.8)
+          slot.xrayMat.opacity = (1 - xrayP) * 0.92
+        } else {
+          slot.xrayMesh.visible = false
+        }
+      }
+
+      for (let ti = 0; ti < teleportFxPool.length; ti++) {
+        const tf = teleportFxPool[ti]
+        if (!tf.active) continue
+        const p = (nowMs - tf.startMs) / 1000 / tf.duration
+        if (p >= 1) {
+          tf.active = false
+          tf.ringMesh.visible = false
+          tf.beamMesh.visible = false
+          continue
+        }
+        if (tf.accepted) {
+          tf.ringMesh.scale.setScalar(0.55 + p * 3.8)
+          tf.ringMat.opacity = (1 - p) * 0.92
+          tf.beamMesh.scale.set(1 - p * 0.5, 0.25 + p * 0.85, 1 - p * 0.5)
+          tf.beamMat.opacity = (1 - p) * 0.52
+        } else {
+          tf.ringMesh.scale.setScalar(0.75 + p * 1.65)
+          tf.ringMat.opacity = (1 - p) * 0.88
+        }
+      }
+
+      // Project Self Overhead Bubble (pulses brightly during Space Echo so you spot yourself instantly!)
       if (selfBubbleRef.current) {
         projVec.set(
           selfPoseRef.current.x,
@@ -4699,9 +6041,14 @@ export function Edition07GeminislandVoxel({
         const inFront = projVec.z > -1 && projVec.z < 1
         const px = (projVec.x * 0.5 + 0.5) * viewW
         const py = (-projVec.y * 0.5 + 0.5) * viewH
+        const echoFlashing = nowMs < selfEchoFlashUntilRef.current
         if (inFront && px > 12 && px < viewW - 12 && py > 40 && py < viewH - 60) {
-          selfBubbleRef.current.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`
+          const scaleSuffix = echoFlashing ? ' scale(1.16)' : ''
+          selfBubbleRef.current.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)${scaleSuffix}`
           selfBubbleRef.current.style.opacity = '1'
+          selfBubbleRef.current.style.filter = echoFlashing
+            ? 'drop-shadow(0 0 12px rgba(52,211,153,0.95))'
+            : ''
         } else {
           selfBubbleRef.current.style.opacity = '0'
         }
@@ -4726,13 +6073,24 @@ export function Edition07GeminislandVoxel({
 
       renderer.render(scene, camera)
 
-      // Update live frustum-culling & bridge telemetry on root DOM attributes
+      // Update live frustum-culling, mobile-tier, draw-call & camera-lock telemetry on root DOM attributes
       if (rootElRef.current) {
         rootElRef.current.dataset.visibleChunks = String(visibleChunkCount)
         rootElRef.current.dataset.totalChunks = String(builtWorld.chunks.length)
-        rootElRef.current.dataset.drawCalls = String(renderer.info.render.calls)
+        rootElRef.current.dataset.drawCalls = String(
+          lastSceneDrawCalls > 0 ? lastSceneDrawCalls : renderer.info.render.calls,
+        )
+        rootElRef.current.dataset.mobileTier = isMobileTier ? 'true' : 'false'
+        rootElRef.current.dataset.pointerLocked = pointerLockedRef.current ? 'true' : 'false'
+        rootElRef.current.dataset.cameraModeActive = cameraModeRef.current
+        rootElRef.current.dataset.fpsGoverned = fpsGoverned ? 'true' : 'false'
         rootElRef.current.dataset.onBridge = activeBridgeNow ? activeBridgeNow.id : ''
         rootElRef.current.dataset.bridgeCruise = bridgeCruise.active ? bridgeCruise.portalId : ''
+        rootElRef.current.dataset.echoActive = activeEchoCount > 0 ? 'true' : 'false'
+        rootElRef.current.dataset.worldAudioEnabled = spatialAudio.isEnabled() ? 'true' : 'false'
+        rootElRef.current.dataset.worldAudioRunning = spatialAudio.isRunning() ? 'true' : 'false'
+        rootElRef.current.dataset.worldAudioSources = String(spatialAudio.getTotalSources())
+        rootElRef.current.dataset.worldAudioActiveVoices = String(spatialAudio.getActiveVoiceCount())
       }
     }
 
@@ -4740,12 +6098,28 @@ export function Edition07GeminislandVoxel({
 
     return () => {
       window.cancelAnimationFrame(rafId)
+      if (lockToastTimer !== null) window.clearTimeout(lockToastTimer)
       resizeObserver.disconnect()
+      exitPointerLockSafe()
       renderer.setEffects(null)
       fsBlurGeo.dispose()
       distanceBlurMat.dispose()
       delete (window as unknown as { __soualaCrossBridge?: unknown }).__soualaCrossBridge
+      delete (window as unknown as { __soualaDispatchEcho?: unknown }).__soualaDispatchEcho
+      delete (window as unknown as { __soualaProjectWorldToScreen?: unknown })
+        .__soualaProjectWorldToScreen
+      delete (window as unknown as { __soualaGetAudioDiagnostics?: unknown })
+        .__soualaGetAudioDiagnostics
+      spatialAudio.dispose()
+      spatialAudioRef.current = null
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
+      renderer.domElement.removeEventListener('contextmenu', onContextMenu)
+      renderer.domElement.removeEventListener('dblclick', onDoubleClick)
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+      renderer.domElement.removeEventListener('touchstart', onTouchStart)
+      renderer.domElement.removeEventListener('touchmove', onTouchMove)
+      renderer.domElement.removeEventListener('touchend', onTouchEnd)
+      document.removeEventListener('pointerlockchange', onPointerLockChange)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       renderer.domElement.removeEventListener('wheel', onWheel)
@@ -4754,7 +6128,16 @@ export function Edition07GeminislandVoxel({
 
       syncBlocksToThreeRef.current = null
       triggerDayNightTransitionRef.current = null
+      togglePointerLockRef.current = null
+      toggleGameModeRef.current = null
+      recentreRef.current = null
+      dispatchEchoRef.current = null
       registerNaturalTerrainSampler(null)
+      echoWavePlaneGeo.dispose()
+      echoPillarGeo.dispose()
+      echoXrayRingGeo.dispose()
+      teleportRingGeo.dispose()
+      teleportBeamGeo.dispose()
       communityBlockGeo.dispose()
       seatHitGeo.dispose()
       seatRingGeo.dispose()
@@ -5100,7 +6483,7 @@ export function Edition07GeminislandVoxel({
           role="toolbar"
           aria-label="Live Multiplayer & 3D Camera Controls"
           className={cn(
-            'pointer-events-auto inline-flex flex-wrap items-center gap-0.5 rounded-full border p-1 sm:gap-1',
+            'pointer-events-auto inline-flex flex-nowrap items-center gap-0.5 rounded-full border p-1 sm:gap-1',
             hudGlass,
           )}
         >
@@ -5111,7 +6494,7 @@ export function Edition07GeminislandVoxel({
             aria-expanded={playersPopoverOpen}
             onClick={() => setPlayersPopoverOpen((prev) => !prev)}
             className={cn(
-              'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 font-mono text-[11px] font-bold transition-all sm:h-7.5 sm:px-3',
+              'inline-flex h-7 items-center gap-1 rounded-full px-2 font-mono text-[11px] font-bold transition-all sm:h-7.5 sm:gap-1.5 sm:px-3',
               playersPopoverOpen
                 ? 'bg-emerald-500 text-slate-950 shadow-sm'
                 : 'bg-emerald-500/18 text-emerald-300 hover:bg-emerald-500/28',
@@ -5124,18 +6507,19 @@ export function Edition07GeminislandVoxel({
                 playersPopoverOpen && 'bg-slate-950',
               )}
             />
-            <span>{onlineCount} LIVE</span>
+            <span>{onlineCount}</span>
+            <span className="hidden sm:inline">LIVE</span>
           </button>
 
           <span className="mx-0.5 h-4 w-px bg-white/15" aria-hidden="true" />
 
           {(
             [
-              { id: 'pan' as const, label: 'Pan', icon: Hand },
-              { id: 'orbit' as const, label: 'Orbit', icon: Orbit },
-              { id: 'walk' as const, label: 'Walk', icon: Footprints },
+              { id: 'pan' as const, label: 'Pan', keyHint: '1', icon: Hand },
+              { id: 'orbit' as const, label: 'Orbit', keyHint: '2', icon: Orbit },
+              { id: 'walk' as const, label: 'Game', keyHint: 'G', icon: Gamepad2 },
             ]
-          ).map(({ id, label, icon: Icon }) => {
+          ).map(({ id, label, keyHint, icon: Icon }) => {
             const active = cameraMode === id
             return (
               <button
@@ -5143,9 +6527,21 @@ export function Edition07GeminislandVoxel({
                 type="button"
                 data-camera-mode={id}
                 aria-pressed={active}
-                onClick={() => setCameraMode(id)}
+                title={`${label} Camera (${keyHint})`}
+                onClick={() => {
+                  if (id === 'walk') {
+                    if (cameraMode === 'walk') {
+                      togglePointerLockRef.current?.(true)
+                    } else {
+                      toggleGameModeRef.current?.(true)
+                    }
+                  } else {
+                    togglePointerLockRef.current?.(false)
+                    setCameraMode(id)
+                  }
+                }}
                 className={cn(
-                  'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-all sm:h-7.5',
+                  'inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-all sm:h-7.5 sm:px-2.5',
                   active
                     ? 'bg-white text-slate-950 shadow-sm'
                     : 'text-slate-300 hover:bg-white/10 hover:text-white',
@@ -5153,9 +6549,52 @@ export function Edition07GeminislandVoxel({
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{label}</span>
+                <kbd
+                  className={cn(
+                    'hidden rounded px-1 py-px font-mono text-[9px] leading-none lg:inline',
+                    active ? 'bg-slate-900/15 text-slate-800' : 'bg-white/10 text-slate-400',
+                  )}
+                >
+                  {keyHint}
+                </kbd>
               </button>
             )
           })}
+
+          {!isTouchDevice && (
+            <button
+              type="button"
+              data-pointer-lock-btn="true"
+              aria-pressed={pointerLocked}
+              title={
+                pointerLocked
+                  ? 'Unlock Mouse Look (L or Esc)'
+                  : 'Lock Mouse Look in Game Camera (L)'
+              }
+              onClick={() => togglePointerLockRef.current?.()}
+              className={cn(
+                'inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-all sm:h-7.5',
+                pointerLocked
+                  ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white',
+              )}
+            >
+              {pointerLocked ? (
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span className="hidden xl:inline">{pointerLocked ? 'Locked' : 'Lock'}</span>
+              <kbd
+                className={cn(
+                  'hidden rounded px-1 py-px font-mono text-[9px] leading-none lg:inline',
+                  pointerLocked ? 'bg-slate-900/15 text-slate-900' : 'bg-white/10 text-slate-400',
+                )}
+              >
+                L
+              </kbd>
+            </button>
+          )}
 
           <span className="mx-0.5 h-4 w-px bg-white/15" aria-hidden="true" />
 
@@ -5167,6 +6606,40 @@ export function Edition07GeminislandVoxel({
           >
             <Compass className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden md:inline">Recentre</span>
+          </button>
+
+          <button
+            type="button"
+            data-world-sound-toggle="true"
+            aria-pressed={worldSoundEnabled}
+            aria-label={worldSoundEnabled ? 'Mute 3D world sound effects' : 'Listen to 3D world sound effects'}
+            title={
+              worldSoundEnabled
+                ? '3D World Sound ON · Click or press M to Mute'
+                : '3D World Sound Muted · Click or press M to Listen'
+            }
+            onClick={handleToggleWorldSound}
+            className={cn(
+              'inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-all sm:h-7.5 sm:px-2.5',
+              worldSoundEnabled
+                ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                : 'text-slate-400 hover:bg-white/10 hover:text-slate-200',
+            )}
+          >
+            {worldSoundEnabled ? (
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden xl:inline">{worldSoundEnabled ? 'Sound' : 'Muted'}</span>
+            <kbd
+              className={cn(
+                'hidden rounded px-1 py-px font-mono text-[9px] leading-none lg:inline',
+                worldSoundEnabled ? 'bg-emerald-400/20 text-emerald-200' : 'bg-white/10 text-slate-400',
+              )}
+            >
+              M
+            </kbd>
           </button>
 
           <button
@@ -5881,34 +7354,36 @@ export function Edition07GeminislandVoxel({
                     {liveBenchmarkApps.map((app) => {
                       const pct = Math.min(100, Math.max(12, Math.round((app.ms / 280) * 100)))
                       return (
-                        <div
-                          key={app.slug}
-                          className="grid grid-cols-[80px_1fr_40px] items-center gap-2 text-[11px]"
-                        >
-                          <a
-                            href={app.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="truncate font-medium text-slate-200 hover:text-white hover:underline"
-                          >
-                            {app.name}
-                          </a>
-                          <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-                            <div
-                              className={cn(
-                                'h-full rounded-full',
-                                app.ms <= 100
-                                  ? 'bg-emerald-400'
-                                  : app.ms <= 175
-                                    ? 'bg-sky-400'
-                                    : 'bg-amber-400',
-                              )}
-                              style={{ width: `${pct}%` }}
-                            />
+                        <div key={app.slug} className="space-y-0.5 text-[11px]">
+                          <div className="grid grid-cols-[80px_1fr_40px] items-center gap-2">
+                            <a
+                              href={app.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="truncate font-medium text-slate-200 hover:text-white hover:underline"
+                            >
+                              {app.name}
+                            </a>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                              <div
+                                className={cn(
+                                  'h-full rounded-full',
+                                  app.ms <= 100
+                                    ? 'bg-emerald-400'
+                                    : app.ms <= 175
+                                      ? 'bg-sky-400'
+                                      : 'bg-amber-400',
+                                )}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="text-right font-mono text-[10px] font-semibold text-slate-200">
+                              {app.ms}ms
+                            </span>
                           </div>
-                          <span className="text-right font-mono text-[10px] font-semibold text-slate-200">
-                            {app.ms}ms
-                          </span>
+                          <div className={cn('font-mono text-[9.5px]', hudMuted)}>
+                            {formatCompactCount(app.activeUsers)} active · {formatCompactCount(app.totalUsers)} users/d · {formatCompactCount(app.dailyRequests)} req/d
+                          </div>
                         </div>
                       )
                     })}
@@ -6271,6 +7746,137 @@ export function Edition07GeminislandVoxel({
           </div>
         </aside>
       )}
+
+      {/* SUBTLE CENTER AIM RETICLE (ONLY WHILE MOUSE POINTER LOCK IS ACTIVE IN GAME MODE) */}
+      {pointerLocked && !webglFailed && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2"
+        >
+          <span className="block h-1.5 w-1.5 rounded-full bg-white/90 shadow-[0_0_0_2px_rgba(11,18,32,0.55)]" />
+        </div>
+      )}
+
+      {/* AUTO-FADING 2.6s POINTER LOCK TOAST (ZERO PERMANENT HUD CLUTTER) */}
+      {lockToastVisible && !webglFailed && (
+        <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2">
+          <div
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full border border-emerald-400/50 px-3.5 py-1.5 text-[11px] font-semibold text-white',
+              hudGlass,
+            )}
+          >
+            <Lock className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            <span>Mouse Look Locked · WASD Move · Shift Sprint · L or Esc to Unlock</span>
+          </div>
+        </div>
+      )}
+
+      {/* MOBILE / TOUCH VIRTUAL THUMB JOYSTICK + SPRINT/JUMP (ONLY ON TOUCH DEVICES IN GAME MODE) */}
+      {isTouchDevice && cameraMode === 'walk' && !inspectorOpen && !webglFailed && (
+        <>
+          <div
+            data-touch-joystick="true"
+            className="touch-none absolute bottom-6 left-5 z-20 flex h-24 w-24 items-center justify-center rounded-full border border-white/25 bg-[#0B1220]/55 backdrop-blur-md"
+            onTouchStart={(e) => {
+              const t = e.touches[0]
+              if (!t) return
+              const rect = e.currentTarget.getBoundingClientRect()
+              const cx = rect.left + rect.width * 0.5
+              const cy = rect.top + rect.height * 0.5
+              const maxR = rect.width * 0.36
+              const dx = t.clientX - cx
+              const dy = t.clientY - cy
+              const dist = Math.hypot(dx, dy)
+              const clamped = dist > maxR ? maxR / dist : 1
+              const nx = (dx * clamped) / maxR
+              const ny = (dy * clamped) / maxR
+              touchJoystickRef.current = { x: nx, y: ny }
+              setJoystickKnob({ x: nx * maxR, y: ny * maxR })
+            }}
+            onTouchMove={(e) => {
+              const t = e.touches[0]
+              if (!t) return
+              const rect = e.currentTarget.getBoundingClientRect()
+              const cx = rect.left + rect.width * 0.5
+              const cy = rect.top + rect.height * 0.5
+              const maxR = rect.width * 0.36
+              const dx = t.clientX - cx
+              const dy = t.clientY - cy
+              const dist = Math.hypot(dx, dy)
+              const clamped = dist > maxR ? maxR / dist : 1
+              const nx = (dx * clamped) / maxR
+              const ny = (dy * clamped) / maxR
+              touchJoystickRef.current = { x: nx, y: ny }
+              setJoystickKnob({ x: nx * maxR, y: ny * maxR })
+            }}
+            onTouchEnd={() => {
+              touchJoystickRef.current = { x: 0, y: 0 }
+              setJoystickKnob({ x: 0, y: 0 })
+            }}
+            onTouchCancel={() => {
+              touchJoystickRef.current = { x: 0, y: 0 }
+              setJoystickKnob({ x: 0, y: 0 })
+            }}
+          >
+            <span
+              className="h-9 w-9 rounded-full border border-emerald-300/60 bg-emerald-400/75 shadow-md"
+              style={{
+                transform: `translate3d(${joystickKnob.x.toFixed(1)}px, ${joystickKnob.y.toFixed(1)}px, 0)`,
+              }}
+            />
+          </div>
+
+          <div className="touch-none absolute right-5 bottom-6 z-20 flex flex-col items-end gap-2">
+            <button
+              type="button"
+              onClick={() => dispatchEchoRef.current?.()}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-emerald-400/50 bg-[#0B1220]/70 px-3.5 text-xs font-bold text-emerald-300 backdrop-blur-md active:scale-95"
+            >
+              <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Echo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !touchSprintRef.current
+                touchSprintRef.current = next
+                setTouchSprintActive(next)
+              }}
+              className={cn(
+                'inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold backdrop-blur-md transition',
+                touchSprintActive
+                  ? 'border-emerald-300 bg-emerald-400 text-slate-950'
+                  : 'border-white/25 bg-[#0B1220]/65 text-slate-100',
+              )}
+            >
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sprint</span>
+            </button>
+            <button
+              type="button"
+              onTouchStart={(e) => {
+                e.preventDefault()
+                touchJumpQueuedRef.current = true
+              }}
+              onClick={() => {
+                touchJumpQueuedRef.current = true
+              }}
+              className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-[#0B1220]/65 text-xs font-bold text-white backdrop-blur-md active:scale-95"
+            >
+              Jump
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Blended Footer-Only Buy Me a Coffee Support Pill (non-blocking bottom-left) */}
+      <footer
+        aria-label="Support footer"
+        className="pointer-events-auto fixed bottom-3 left-3 z-20 hidden rounded-full border border-white/15 bg-[#0B1220]/75 px-2.5 py-1 shadow-lg backdrop-blur-md sm:block"
+      >
+        <BmcFooterSupport edition="geminisland-voxel" variant="compact-hud" />
+      </footer>
     </div>
   )
 }

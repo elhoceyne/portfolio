@@ -61,7 +61,7 @@ export default function NavBar() {
                                 <Newspaper /> Blogs
                             </Button>
                         </Link>
-                        <Link href="https://github.com/Greghori101" target="_blank">
+                        <Link href="https://github.com/elhoceyne" target="_blank">
                             <Button variant="outline" size="sm" className="rounded-full">
                                 <Github size={16} className="mr-2" /> GitHub
                             </Button>
@@ -124,7 +124,7 @@ export default function NavBar() {
                                 {!isAuthenticated ? (
                                     <>
                                         <Link
-                                            href="https://github.com/Greghori101"
+                                            href="https://github.com/elhoceyne"
                                             target="_blank"
                                             onClick={() => setMobileMenuOpen(false)}
                                         >
@@ -133,7 +133,7 @@ export default function NavBar() {
                                             </Button>
                                         </Link>
                                         <Link
-                                            href="https://www.linkedin.com/in/hoceyne/"
+                                            href="https://www.linkedin.com/in/elhoceyne/"
                                             target="_blank"
                                             onClick={() => setMobileMenuOpen(false)}
                                         >
