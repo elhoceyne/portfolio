@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-27T09:30:24.797Z",
+  "target": "http://127.0.0.1:3000/",
+  "totalRequests": 5000,
+  "concurrency": 60,
+  "elapsedSeconds": 12.26,
+  "requestsPerSecond": 407.7,
+  "avgMs": 145.96,
+  "p50Ms": 137.19,
+  "p95Ms": 205.54,
+  "p99Ms": 257.2,
+  "throughputMBps": 115.7,
+  "errorRatePercent": 0
+}
