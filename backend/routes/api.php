@@ -8,7 +8,7 @@ use App\Http\Controllers\Api\ExperienceController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\EducationController;
 use App\Http\Controllers\Api\PublicationController;
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\PortfolioOverviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/send-code', [AuthController::class, 'sendCode']);
@@ -20,10 +20,15 @@ Route::get('/blogs/{slug}', [BlogController::class, 'show']);
 Route::get('/tags', [TagController::class, 'index']);
 
 // Public portfolio content routes
+Route::get('/portfolio/overview', PortfolioOverviewController::class);
 Route::get('/portfolio/experiences', [ExperienceController::class, 'index']);
+Route::get('/portfolio/experiences/{experience}', [ExperienceController::class, 'show']);
 Route::get('/portfolio/projects', [ProjectController::class, 'index']);
+Route::get('/portfolio/projects/{project}', [ProjectController::class, 'show']);
 Route::get('/portfolio/educations', [EducationController::class, 'index']);
+Route::get('/portfolio/educations/{education}', [EducationController::class, 'show']);
 Route::get('/portfolio/publications', [PublicationController::class, 'index']);
+Route::get('/portfolio/publications/{publication}', [PublicationController::class, 'show']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', [AuthController::class, 'user']);
